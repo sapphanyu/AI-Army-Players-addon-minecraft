@@ -9,6 +9,7 @@ import {
 } from "./config.js";
 import { EQUIP_SLOT_MAP, initSurvivalStats, tickSurvival } from "./systems/survival.js";
 import { addFriendship, speak, tryAiBanter } from "./systems/social.js";
+import { addSkillXp, tickWorkAndBase } from "./systems/work.js";
 import { openCompanionMenu } from "./ui/companion_menu.js";
 
 function countOwnedCompanions(ownerId) {
@@ -161,10 +162,11 @@ world.afterEvents.entityDie.subscribe((ev) => {
   }
 });
 
-// 4. Friendship boost when fighting alongside owner
+// 4. Friendship & Combat XP boost when fighting alongside owner
 world.afterEvents.entityHurt.subscribe((ev) => {
   const attacker = ev.damageSource?.damagingEntity;
   if (attacker && attacker.typeId === "ai_army:companion" && attacker.getDynamicProperty("ai_owner")) {
+    addSkillXp(attacker, "combat", 1);
     if (Math.random() < 0.25) {
       addFriendship(attacker, 1);
     }
@@ -180,6 +182,7 @@ system.runInterval(() => {
       for (const entity of entities) {
         if (!entity.getDynamicProperty("ai_owner")) continue;
         tickSurvival(entity);
+        tickWorkAndBase(entity);
         recruitedList.push(entity);
 
         if (Math.random() < 0.008) {

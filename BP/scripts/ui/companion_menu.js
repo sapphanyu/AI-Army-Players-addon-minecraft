@@ -3,6 +3,8 @@ import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 import { LABELS, PERSONALITIES, ROLES, SKIN_COUNT } from "../config.js";
 import { addFriendship, speak } from "../systems/social.js";
 import { EQUIP_SLOT_MAP } from "../systems/survival.js";
+import { getTeamChestForOwner, setTeamChestForOwner, syncWithTeamChest, trySelfCraft } from "../systems/economy.js";
+import { getSkillLevel } from "../systems/work.js";
 
 function getLang(entity) {
   return entity.getDynamicProperty("ai_lang") ?? "th";
@@ -17,20 +19,30 @@ function buildStatusBody(entity) {
   const role = entity.getDynamicProperty("ai_role") ?? "vanguard";
   const personality = entity.getDynamicProperty("ai_personality") ?? "cheerful";
   const friendship = entity.getDynamicProperty("ai_friendship") ?? 10;
+  const ownerId = entity.getDynamicProperty("ai_owner");
+  const hasChest = Boolean(ownerId && getTeamChestForOwner(ownerId));
+  const mLv = getSkillLevel(entity, "mining");
+  const wLv = getSkillLevel(entity, "woodcutting");
+  const fLv = getSkillLevel(entity, "farming");
+  const cLv = getSkillLevel(entity, "combat");
 
   if (lang === "th") {
     return (
       `§c❤ เลือด: §f${hp}/20   §6🍖 ความหิว: §f${hunger}/20 §7(Sat: ${sat})\n` +
       `§e⚡ โหมด: §f${LABELS.th.mode[mode] ?? mode}   §b🛡 บทบาท: §f${LABELS.th.role[role] ?? role}\n` +
-      `§d💬 บุคลิก: §f${LABELS.th.personality[personality] ?? personality}   §a🤝 ความสนิท: §f${friendship}/100\n\n` +
-      `§7(เคล็ดลับ: ย่อตัว + คลิกขวา เพื่อเปิดกระเป๋าและสวมเกราะให้ AI)`
+      `§d💬 บุคลิก: §f${LABELS.th.personality[personality] ?? personality}   §a🤝 ความสนิท: §f${friendship}/100\n` +
+      `§7📊 ทักษะ: สู้ Lv.${cLv} | ขุด Lv.${mLv} | ตัดไม้ Lv.${wLv} | ฟาร์ม Lv.${fLv}\n` +
+      `§7📦 คลังทีม: ${hasChest ? "§aตั้งค่าแล้ว" : "§8ยังไม่ตั้ง"}\n\n` +
+      `§7(เคล็ดลับ: ย่อตัว + คลิกขวา เพื่อเปิดกระเป๋า 27 ช่อง)`
     );
   }
   return (
     `§c❤ HP: §f${hp}/20   §6🍖 Hunger: §f${hunger}/20 §7(Sat: ${sat})\n` +
     `§e⚡ Mode: §f${LABELS.en.mode[mode] ?? mode}   §b🛡 Role: §f${LABELS.en.role[role] ?? role}\n` +
-    `§d💬 Personality: §f${LABELS.en.personality[personality] ?? personality}   §a🤝 Trust: §f${friendship}/100\n\n` +
-    `§7(Tip: Sneak + Interact to open inventory & equip armor directly)`
+    `§d💬 Personality: §f${LABELS.en.personality[personality] ?? personality}   §a🤝 Trust: §f${friendship}/100\n` +
+    `§7📊 Skills: Combat Lv.${cLv} | Mine Lv.${mLv} | Chop Lv.${wLv} | Farm Lv.${fLv}\n` +
+    `§7📦 Team Chest: ${hasChest ? "§aSet" : "§8Not set"}\n\n` +
+    `§7(Tip: Sneak + Interact to open 27-slot inventory)`
   );
 }
 
@@ -43,14 +55,16 @@ export function openCompanionMenu(player, entity) {
 
     if (lang === "th") {
       form
-        .button("📋 สั่งงาน (Follow / Stay / Guard)")
+        .button("📋 สั่งงาน (เดินตาม / เฝ้า / ขุด / ฟาร์ม)")
         .button("🛡 ขออุปกรณ์ที่สวมใส่อยู่คืน")
+        .button("📦 คลังเสบียง & คราฟต์เอง")
         .button("💬 คุยเล่น (เพิ่มความสนิท)")
         .button("⚙ ตั้งค่า (ชื่อ / สกิน / บทบาท / ภาษา)");
     } else {
       form
-        .button("📋 Commands (Follow / Stay / Guard)")
+        .button("📋 Commands (Follow / Guard / Work)")
         .button("🛡 Request Equipped Gear")
+        .button("📦 Team Chest & Self-Craft")
         .button("💬 Chat (Boost Trust)")
         .button("⚙ Settings (Name / Skin / Role / Lang)");
     }
@@ -63,9 +77,11 @@ export function openCompanionMenu(player, entity) {
     } else if (res.selection === 1) {
       await openRequestItemMenu(player, entity);
     } else if (res.selection === 2) {
+      await openBaseAndCraftMenu(player, entity);
+    } else if (res.selection === 3) {
       speak(entity, "chat", true);
       addFriendship(entity, 2);
-    } else if (res.selection === 3) {
+    } else if (res.selection === 4) {
       await openSettingsMenu(player, entity);
     }
   });
@@ -78,20 +94,77 @@ async function openCommandMenu(player, entity) {
     .body(lang === "th" ? "เลือกโหมดการทำงานที่ต้องการ:" : "Choose a behavior mode:")
     .button(lang === "th" ? "🚶 เดินตาม (Follow)" : "🚶 Follow")
     .button(lang === "th" ? "🛑 ยืนรอตรงนี้ (Stay)" : "🛑 Stay")
-    .button(lang === "th" ? "⚔ เฝ้ายาม & ล่ามอน (Guard)" : "⚔ Guard");
+    .button(lang === "th" ? "⚔ เฝ้ายาม & ล่ามอน (Guard)" : "⚔ Guard")
+    .button(lang === "th" ? "⛏ ขุดแร่รอบตัว (Mine)" : "⛏ Mine Ores")
+    .button(lang === "th" ? "🪓 ตัดไม้รอบตัว (Chop)" : "🪓 Chop Trees")
+    .button(lang === "th" ? "🌾 ทำฟาร์ม & ปลูกซ้ำ (Farm)" : "🌾 Farm Crops");
 
   const res = await form.show(player);
   if (res.canceled) return;
 
-  const modes = ["follow", "stay", "guard"];
+  const modes = ["follow", "stay", "guard", "mine", "chop", "farm"];
   const chosen = modes[res.selection];
   entity.setDynamicProperty("ai_mode", chosen);
-  entity.triggerEvent(`ai_army:set_mode_${chosen}`);
+  const eventName =
+    chosen === "mine" || chosen === "chop" || chosen === "farm"
+      ? "ai_army:set_mode_work"
+      : `ai_army:set_mode_${chosen}`;
+  entity.triggerEvent(eventName);
   player.sendMessage(
     lang === "th"
       ? `§e[${entity.nameTag}]§r เปลี่ยนโหมดเป็น: ${LABELS.th.mode[chosen]}`
       : `§e[${entity.nameTag}]§r Mode set to: ${LABELS.en.mode[chosen]}`
   );
+}
+
+async function openBaseAndCraftMenu(player, entity) {
+  const lang = getLang(entity);
+  const form = new ActionFormData()
+    .title(lang === "th" ? "คลังเสบียง & คราฟต์เอง" : "Team Chest & Self-Craft")
+    .body(
+      lang === "th"
+        ? "เล็งเป้าไปที่หีบ (Chest/Barrel) ก่อนกดตั้งค่าคลังทีม หรือสั่งคราฟต์ของพื้นฐานจากกระเป๋า AI:"
+        : "Look at a Chest/Barrel to set Team Chest, or tell AI to craft basic items:"
+    )
+    .button(lang === "th" ? "📦 ตั้งหีบที่เล็งอยู่เป็นคลังทีม" : "📦 Set Looked-at Chest as Team Chest")
+    .button(lang === "th" ? "📥 นำของที่เก็บได้ฝากเข้าคลังทีมทันที" : "📥 Deposit Gathered Items Now")
+    .button(lang === "th" ? "🔨 คราฟต์ของพื้นฐานจากกระเป๋า AI" : "🔨 Self-Craft Basic Gear/Food");
+
+  const res = await form.show(player);
+  if (res.canceled) return;
+
+  if (res.selection === 0) {
+    const hit = player.getBlockFromViewDirection({ maxDistance: 6 });
+    const block = hit?.block;
+    if (block && block.getComponent("minecraft:inventory")) {
+      setTeamChestForOwner(player.id, block);
+      player.sendMessage(
+        lang === "th"
+          ? `§aตั้งค่าคลังทีมที่ (${block.location.x}, ${block.location.y}, ${block.location.z}) แล้ว!`
+          : `§aTeam Chest set at (${block.location.x}, ${block.location.y}, ${block.location.z})!`
+      );
+    } else {
+      player.sendMessage(
+        lang === "th"
+          ? "§cกรุณาหันหน้าเล็งไปที่หีบ (Chest/Barrel) ในระยะ 6 บล็อก!"
+          : "§cPlease look directly at a Chest/Barrel within 6 blocks!"
+      );
+    }
+  } else if (res.selection === 1) {
+    const moved = syncWithTeamChest(entity, true);
+    player.sendMessage(
+      moved > 0
+        ? `§a[${entity.nameTag}] ฝากของเข้าคลังทีมแล้ว ${moved} ชิ้น`
+        : `§7[${entity.nameTag}] ไม่มีของที่ต้องฝาก หรืออยู่ห่างจากคลังทีมเกิน 10 บล็อก`
+    );
+  } else if (res.selection === 2) {
+    const crafted = trySelfCraft(entity, entity.getDynamicProperty("ai_mode") ?? "follow");
+    if (crafted.length > 0) {
+      player.sendMessage(`§a[${entity.nameTag}] คราฟต์สำเร็จ: ${crafted.map((c) => c.replace("minecraft:", "")).join(", ")}`);
+    } else {
+      player.sendMessage(`§7[${entity.nameTag}] วัตถุดิบในกระเป๋ายังไม่พอคราฟต์ (หรือมีอุปกรณ์ครบแล้ว)`);
+    }
+  }
 }
 
 async function openRequestItemMenu(player, entity) {

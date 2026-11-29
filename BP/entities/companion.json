@@ -115,6 +115,20 @@
           "speed_multiplier": 0.75
         }
       },
+      "ai_army:mode_work": {
+        "minecraft:behavior.hurt_by_target": {
+          "priority": 1
+        },
+        "minecraft:behavior.melee_attack": {
+          "priority": 2,
+          "speed_multiplier": 1.15,
+          "track_target": true
+        },
+        "minecraft:behavior.random_stroll": {
+          "priority": 5,
+          "speed_multiplier": 0.9
+        }
+      },
       "ai_army:variant_0": { "minecraft:variant": { "value": 0 } },
       "ai_army:variant_1": { "minecraft:variant": { "value": 1 } },
       "ai_army:variant_2": { "minecraft:variant": { "value": 2 } },
@@ -205,7 +219,7 @@
       },
       "ai_army:set_mode_follow": {
         "remove": {
-          "component_groups": ["ai_army:mode_stay", "ai_army:mode_guard"]
+          "component_groups": ["ai_army:mode_stay", "ai_army:mode_guard", "ai_army:mode_work"]
         },
         "add": {
           "component_groups": ["ai_army:mode_follow"]
@@ -213,7 +227,7 @@
       },
       "ai_army:set_mode_stay": {
         "remove": {
-          "component_groups": ["ai_army:mode_follow", "ai_army:mode_guard"]
+          "component_groups": ["ai_army:mode_follow", "ai_army:mode_guard", "ai_army:mode_work"]
         },
         "add": {
           "component_groups": ["ai_army:mode_stay"]
@@ -221,10 +235,18 @@
       },
       "ai_army:set_mode_guard": {
         "remove": {
-          "component_groups": ["ai_army:mode_follow", "ai_army:mode_stay"]
+          "component_groups": ["ai_army:mode_follow", "ai_army:mode_stay", "ai_army:mode_work"]
         },
         "add": {
           "component_groups": ["ai_army:mode_guard"]
+        }
+      },
+      "ai_army:set_mode_work": {
+        "remove": {
+          "component_groups": ["ai_army:mode_follow", "ai_army:mode_stay", "ai_army:mode_guard"]
+        },
+        "add": {
+          "component_groups": ["ai_army:mode_work"]
         }
       },
       "ai_army:set_variant_0": {

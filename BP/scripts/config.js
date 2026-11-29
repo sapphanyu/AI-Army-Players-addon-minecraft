@@ -73,11 +73,45 @@ export const LABELS = {
   th: {
     personality: { brave: "สายลุย", cheerful: "ร่าเริง", calm: "สุขุม" },
     role: { vanguard: "แนวหน้า (Vanguard)", archer: "นักธนู (Archer)", miner: "นักขุด (Miner)", farmer: "ชาวนา (Farmer)" },
-    mode: { follow: "เดินตาม", stay: "ยืนรอ", guard: "เฝ้ายาม" }
+    mode: { follow: "เดินตาม", stay: "ยืนรอ", guard: "เฝ้ายาม", mine: "ขุดแร่", chop: "ตัดไม้", farm: "ทำฟาร์ม" }
   },
   en: {
     personality: { brave: "Brave", cheerful: "Cheerful", calm: "Calm" },
     role: { vanguard: "Vanguard", archer: "Archer", miner: "Miner", farmer: "Farmer" },
-    mode: { follow: "Follow", stay: "Stay", guard: "Guard" }
+    mode: { follow: "Follow", stay: "Stay", guard: "Guard", mine: "Mine", chop: "Chop", farm: "Farm" }
   }
 };
+
+export const ORE_BLOCKS = new Set([
+  "minecraft:coal_ore", "minecraft:deepslate_coal_ore",
+  "minecraft:iron_ore", "minecraft:deepslate_iron_ore",
+  "minecraft:copper_ore", "minecraft:deepslate_copper_ore",
+  "minecraft:gold_ore", "minecraft:deepslate_gold_ore",
+  "minecraft:redstone_ore", "minecraft:deepslate_redstone_ore",
+  "minecraft:lapis_ore", "minecraft:deepslate_lapis_ore",
+  "minecraft:diamond_ore", "minecraft:deepslate_diamond_ore",
+  "minecraft:emerald_ore", "minecraft:deepslate_emerald_ore"
+]);
+
+export const LOG_BLOCKS = new Set([
+  "minecraft:oak_log", "minecraft:birch_log", "minecraft:spruce_log",
+  "minecraft:jungle_log", "minecraft:acacia_log", "minecraft:dark_oak_log",
+  "minecraft:mangrove_log", "minecraft:cherry_log"
+]);
+
+export const CROP_REPLANT = {
+  "minecraft:wheat": { seed: "minecraft:wheat_seeds", maxAge: 7 },
+  "minecraft:carrots": { seed: "minecraft:carrot", maxAge: 7 },
+  "minecraft:potatoes": { seed: "minecraft:potato", maxAge: 7 },
+  "minecraft:beetroot": { seed: "minecraft:beetroot_seeds", maxAge: 3 }
+};
+
+export const PICKAXE_TIERS = [
+  "minecraft:netherite_pickaxe", "minecraft:diamond_pickaxe", "minecraft:iron_pickaxe",
+  "minecraft:stone_pickaxe", "minecraft:wooden_pickaxe"
+];
+
+export const AXE_TIERS = [
+  "minecraft:netherite_axe", "minecraft:diamond_axe", "minecraft:iron_axe",
+  "minecraft:stone_axe", "minecraft:wooden_axe"
+];
