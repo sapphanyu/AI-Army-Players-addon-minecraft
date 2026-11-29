@@ -1,0 +1,68 @@
+export const MAX_PARTY_SIZE = 10;
+export const RESPAWN_COOLDOWN_TICKS = 600; // 30 seconds (20 ticks/sec)
+export const TICK_INTERVAL = 10; // 0.5 seconds (10 ticks) - matches Java fast regen cadence
+
+export const PERSONALITIES = ["brave", "cheerful", "calm"];
+export const ROLES = ["vanguard", "archer", "miner", "farmer"];
+export const SKIN_COUNT = 6;
+
+export const DEFAULT_NAMES = [
+  "Aria", "Kai", "Luna", "Leo", "Mina", "Sora", "Zane", "Nora", "Ren", "Yuna"
+];
+
+// Food table: { hunger, saturation } based on Minecraft Java Edition values
+export const FOOD_STATS = {
+  "minecraft:golden_carrot": { hunger: 6, saturation: 14.4 },
+  "minecraft:cooked_beef": { hunger: 8, saturation: 12.8 },
+  "minecraft:cooked_porkchop": { hunger: 8, saturation: 12.8 },
+  "minecraft:cooked_mutton": { hunger: 6, saturation: 9.6 },
+  "minecraft:cooked_salmon": { hunger: 6, saturation: 9.6 },
+  "minecraft:golden_apple": { hunger: 4, saturation: 9.6 },
+  "minecraft:cooked_chicken": { hunger: 6, saturation: 7.2 },
+  "minecraft:baked_potato": { hunger: 5, saturation: 6.0 },
+  "minecraft:bread": { hunger: 5, saturation: 6.0 },
+  "minecraft:cooked_cod": { hunger: 5, saturation: 6.0 },
+  "minecraft:carrot": { hunger: 3, saturation: 3.6 },
+  "minecraft:apple": { hunger: 4, saturation: 2.4 },
+  "minecraft:melon_slice": { hunger: 2, saturation: 1.2 },
+  "minecraft:sweet_berries": { hunger: 2, saturation: 0.4 },
+  "minecraft:beef": { hunger: 3, saturation: 1.8 },
+  "minecraft:porkchop": { hunger: 3, saturation: 1.8 },
+  "minecraft:chicken": { hunger: 2, saturation: 1.2 },
+  "minecraft:potato": { hunger: 1, saturation: 0.6 }
+};
+
+export const RECRUIT_ITEMS = new Set([
+  "minecraft:emerald",
+  "minecraft:bread",
+  "minecraft:cooked_beef",
+  "minecraft:cooked_porkchop",
+  "minecraft:apple",
+  "minecraft:golden_apple"
+]);
+
+export const WEAPON_PRIORITY = [
+  "minecraft:netherite_sword",
+  "minecraft:diamond_sword",
+  "minecraft:iron_sword",
+  "minecraft:stone_sword",
+  "minecraft:wooden_sword",
+  "minecraft:netherite_axe",
+  "minecraft:diamond_axe",
+  "minecraft:iron_axe",
+  "minecraft:stone_axe",
+  "minecraft:wooden_axe"
+];
+
+export const LABELS = {
+  th: {
+    personality: { brave: "สายลุย", cheerful: "ร่าเริง", calm: "สุขุม" },
+    role: { vanguard: "แนวหน้า (Vanguard)", archer: "นักธนู (Archer)", miner: "นักขุด (Miner)", farmer: "ชาวนา (Farmer)" },
+    mode: { follow: "เดินตาม", stay: "ยืนรอ", guard: "เฝ้ายาม" }
+  },
+  en: {
+    personality: { brave: "Brave", cheerful: "Cheerful", calm: "Calm" },
+    role: { vanguard: "Vanguard", archer: "Archer", miner: "Miner", farmer: "Farmer" },
+    mode: { follow: "Follow", stay: "Stay", guard: "Guard" }
+  }
+};

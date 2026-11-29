@@ -1,0 +1,4 @@
+entity.ai_army:companion.name=AI Companion
+item.ai_army:companion_horn.name=Companion Horn
+item.ai_army:revive_charm.name=Revive Charm
+item.spawn_egg.entity.ai_army:companion.name=Spawn AI Companion

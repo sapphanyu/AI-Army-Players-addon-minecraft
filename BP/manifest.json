@@ -1,0 +1,40 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "AI Army Players (Behavior Pack)",
+    "description": "AI Player companions with zero-cheat economy, Java-style regeneration, survival stats, and simulated Thai/English dialogue.",
+    "uuid": "b8c4e2a1-7f3d-4a9e-9c12-100000000001",
+    "version": [0, 1, 0],
+    "min_engine_version": [1, 21, 0]
+  },
+  "modules": [
+    {
+      "description": "Behavior Pack Data",
+      "type": "data",
+      "uuid": "b8c4e2a1-7f3d-4a9e-9c12-100000000002",
+      "version": [0, 1, 0]
+    },
+    {
+      "description": "AI Army Script Engine",
+      "type": "script",
+      "language": "javascript",
+      "uuid": "b8c4e2a1-7f3d-4a9e-9c12-100000000003",
+      "entry": "scripts/main.js",
+      "version": [0, 1, 0]
+    }
+  ],
+  "dependencies": [
+    {
+      "uuid": "c9d5f3b2-8a4e-4b0f-ad23-200000000001",
+      "version": [0, 1, 0]
+    },
+    {
+      "module_name": "@minecraft/server",
+      "version": "1.14.0"
+    },
+    {
+      "module_name": "@minecraft/server-ui",
+      "version": "1.3.0"
+    }
+  ]
+}
