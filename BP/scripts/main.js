@@ -1,4 +1,4 @@
-import { world, system, EntityComponentTypes } from "@minecraft/server";
+import { world, system, EntityComponentTypes, ItemStack } from "@minecraft/server";
 import {
   DEFAULT_NAMES,
   MAX_PARTY_SIZE,
@@ -7,7 +7,7 @@ import {
   SKIN_COUNT,
   TICK_INTERVAL
 } from "./config.js";
-import { initSurvivalStats, tickSurvival } from "./systems/survival.js";
+import { EQUIP_SLOT_MAP, initSurvivalStats, tickSurvival } from "./systems/survival.js";
 import { addFriendship, speak, tryAiBanter } from "./systems/social.js";
 import { openCompanionMenu } from "./ui/companion_menu.js";
 
@@ -134,10 +134,20 @@ world.afterEvents.itemUse.subscribe((ev) => {
   }
 });
 
-// 3. Death -> Notify owner (permanent death, drops all items)
+// 3. Death -> Notify owner and drop equipped gear (permanent death)
 world.afterEvents.entityDie.subscribe((ev) => {
   const dead = ev.deadEntity;
   if (dead.typeId !== "ai_army:companion") return;
+
+  for (const slotKey of Object.keys(EQUIP_SLOT_MAP)) {
+    const raw = dead.getDynamicProperty(`ai_equip_${slotKey}`);
+    if (!raw) continue;
+    try {
+      const data = JSON.parse(raw);
+      dead.dimension.spawnItem(new ItemStack(data.typeId, data.amount ?? 1), dead.location);
+    } catch { /* ignore */ }
+  }
+
   const ownerId = dead.getDynamicProperty("ai_owner");
   if (!ownerId) return;
   const owner = world.getAllPlayers().find((p) => p.id === ownerId);

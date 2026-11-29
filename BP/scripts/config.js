@@ -9,26 +9,34 @@ export const DEFAULT_NAMES = [
   "Aria", "Kai", "Luna", "Leo", "Mina", "Sora", "Zane", "Nora", "Ren", "Yuna"
 ];
 
-// Food table: { hunger, saturation } based on Minecraft Java Edition values
+// Safe food table (no raw meat or poisonous foods): { hunger, saturation }
 export const FOOD_STATS = {
   "minecraft:golden_carrot": { hunger: 6, saturation: 14.4 },
   "minecraft:cooked_beef": { hunger: 8, saturation: 12.8 },
   "minecraft:cooked_porkchop": { hunger: 8, saturation: 12.8 },
+  "minecraft:rabbit_stew": { hunger: 10, saturation: 12.0 },
   "minecraft:cooked_mutton": { hunger: 6, saturation: 9.6 },
   "minecraft:cooked_salmon": { hunger: 6, saturation: 9.6 },
   "minecraft:golden_apple": { hunger: 4, saturation: 9.6 },
+  "minecraft:enchanted_golden_apple": { hunger: 4, saturation: 9.6 },
   "minecraft:cooked_chicken": { hunger: 6, saturation: 7.2 },
+  "minecraft:mushroom_stew": { hunger: 6, saturation: 7.2 },
+  "minecraft:beetroot_soup": { hunger: 6, saturation: 7.2 },
+  "minecraft:cooked_rabbit": { hunger: 5, saturation: 6.0 },
   "minecraft:baked_potato": { hunger: 5, saturation: 6.0 },
   "minecraft:bread": { hunger: 5, saturation: 6.0 },
   "minecraft:cooked_cod": { hunger: 5, saturation: 6.0 },
+  "minecraft:pumpkin_pie": { hunger: 8, saturation: 4.8 },
   "minecraft:carrot": { hunger: 3, saturation: 3.6 },
   "minecraft:apple": { hunger: 4, saturation: 2.4 },
   "minecraft:melon_slice": { hunger: 2, saturation: 1.2 },
+  "minecraft:beetroot": { hunger: 1, saturation: 1.2 },
+  "minecraft:honey_bottle": { hunger: 6, saturation: 1.2 },
+  "minecraft:potato": { hunger: 1, saturation: 0.6 },
+  "minecraft:dried_kelp": { hunger: 1, saturation: 0.6 },
+  "minecraft:cookie": { hunger: 2, saturation: 0.4 },
   "minecraft:sweet_berries": { hunger: 2, saturation: 0.4 },
-  "minecraft:beef": { hunger: 3, saturation: 1.8 },
-  "minecraft:porkchop": { hunger: 3, saturation: 1.8 },
-  "minecraft:chicken": { hunger: 2, saturation: 1.2 },
-  "minecraft:potato": { hunger: 1, saturation: 0.6 }
+  "minecraft:glow_berries": { hunger: 2, saturation: 0.4 }
 };
 
 export const RECRUIT_ITEMS = new Set([

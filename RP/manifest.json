@@ -4,7 +4,7 @@
     "name": "AI Army Players (Resource Pack)",
     "description": "Player-style models, 6 companion skins, item icons, and Thai/English localization for AI Army Players.",
     "uuid": "c9d5f3b2-8a4e-4b0f-ad23-200000000001",
-    "version": [0, 1, 1],
+    "version": [0, 1, 2],
     "min_engine_version": [1, 21, 0]
   },
   "modules": [

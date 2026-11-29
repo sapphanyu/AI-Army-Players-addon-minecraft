@@ -1,6 +1,15 @@
-import { EquipmentSlot, EntityComponentTypes } from "@minecraft/server";
+import { EntityComponentTypes } from "@minecraft/server";
 import { ARMOR_SLOTS, FOOD_STATS, WEAPON_PRIORITY, TICK_INTERVAL } from "../config.js";
 import { speak } from "./social.js";
+
+export const EQUIP_SLOT_MAP = {
+  Mainhand: "slot.weapon.mainhand",
+  Offhand: "slot.weapon.offhand",
+  Head: "slot.armor.head",
+  Chest: "slot.armor.chest",
+  Legs: "slot.armor.legs",
+  Feet: "slot.armor.feet"
+};
 
 /**
  * Ensure survival dynamic properties exist on a companion entity.
@@ -119,35 +128,80 @@ function tryEatFromInventory(entity, healthComp, hunger) {
 }
 
 /**
- * Auto-equip the best weapon and armor from the companion's own inventory if slots are empty.
+ * Pick up nearby dropped items within 2.5 blocks into the companion's 27-slot inventory.
+ */
+function pickupNearbyItems(entity) {
+  const invComp = entity.getComponent(EntityComponentTypes.Inventory);
+  if (!invComp || !invComp.container) return;
+  const container = invComp.container;
+
+  let nearby;
+  try {
+    nearby = entity.dimension.getEntities({
+      type: "minecraft:item",
+      location: entity.location,
+      maxDistance: 2.5
+    });
+  } catch {
+    return;
+  }
+
+  for (const itemEnt of nearby) {
+    const itemComp = itemEnt.getComponent(EntityComponentTypes.Item);
+    if (!itemComp || !itemComp.itemStack) continue;
+    const leftover = container.addItem(itemComp.itemStack);
+    if (!leftover) {
+      try {
+        entity.dimension.playSound("random.pop", entity.location);
+        itemEnt.remove();
+      } catch { /* ignore */ }
+    }
+  }
+}
+/**
+ * Auto-equip the best weapon and armor from the companion's own inventory using replaceitem
+ * (works on custom humanoid entities and renders visually via enable_attachables).
  */
 function autoEquipGear(entity) {
-  const equipComp = entity.getComponent(EntityComponentTypes.Equippable);
   const invComp = entity.getComponent(EntityComponentTypes.Inventory);
-  if (!equipComp || !invComp || !invComp.container) return;
+  if (!invComp || !invComp.container) return;
 
   const container = invComp.container;
 
-  const equipFromPriority = (slotEnum, priorityList) => {
-    if (equipComp.getEquipment(slotEnum)) return;
+  const equipFromPriority = (slotKey, priorityList) => {
+    if (entity.getDynamicProperty(`ai_equip_${slotKey}`)) return;
+    const bedrockSlot = EQUIP_SLOT_MAP[slotKey];
+    if (!bedrockSlot) return;
+
     for (const itemId of priorityList) {
       for (let i = 0; i < container.size; i++) {
         const item = container.getItem(i);
         if (item && item.typeId === itemId) {
-          equipComp.setEquipment(slotEnum, item);
-          container.setItem(i, undefined);
+          try {
+            entity.runCommand(`replaceitem entity @s ${bedrockSlot} 0 ${item.typeId}`);
+            entity.setDynamicProperty(
+              `ai_equip_${slotKey}`,
+              JSON.stringify({ typeId: item.typeId, amount: 1 })
+            );
+            if (item.amount > 1) {
+              item.amount -= 1;
+              container.setItem(i, item);
+            } else {
+              container.setItem(i, undefined);
+            }
+          } catch { /* ignore command errors */ }
           return;
         }
       }
     }
   };
 
-  equipFromPriority(EquipmentSlot.Mainhand, WEAPON_PRIORITY);
-  equipFromPriority(EquipmentSlot.Head, ARMOR_SLOTS.Head);
-  equipFromPriority(EquipmentSlot.Chest, ARMOR_SLOTS.Chest);
-  equipFromPriority(EquipmentSlot.Legs, ARMOR_SLOTS.Legs);
-  equipFromPriority(EquipmentSlot.Feet, ARMOR_SLOTS.Feet);
-  equipFromPriority(EquipmentSlot.Offhand, ARMOR_SLOTS.Offhand);
+  equipFromPriority("Mainhand", WEAPON_PRIORITY);
+  equipFromPriority("Head", ARMOR_SLOTS.Head);
+  equipFromPriority("Chest", ARMOR_SLOTS.Chest);
+  equipFromPriority("Legs", ARMOR_SLOTS.Legs);
+  equipFromPriority("Feet", ARMOR_SLOTS.Feet);
+  equipFromPriority("Offhand", ARMOR_SLOTS.Offhand);
 }
 
 /**
@@ -218,6 +272,7 @@ export function tickSurvival(entity) {
     speak(entity, "lowHp");
   }
 
-  // Auto-equip weapon and armor from inventory
+  // Pick up nearby dropped items & auto-equip weapon/armor from inventory
+  pickupNearbyItems(entity);
   autoEquipGear(entity);
 }

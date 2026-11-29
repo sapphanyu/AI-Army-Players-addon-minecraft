@@ -1,7 +1,8 @@
-import { EntityComponentTypes, EquipmentSlot, system } from "@minecraft/server";
+import { EntityComponentTypes, ItemStack, system } from "@minecraft/server";
 import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 import { LABELS, PERSONALITIES, ROLES, SKIN_COUNT } from "../config.js";
 import { addFriendship, speak } from "../systems/social.js";
+import { EQUIP_SLOT_MAP } from "../systems/survival.js";
 
 function getLang(entity) {
   return entity.getDynamicProperty("ai_lang") ?? "th";
@@ -96,7 +97,6 @@ async function openCommandMenu(player, entity) {
 async function openRequestItemMenu(player, entity) {
   const lang = getLang(entity);
   const invComp = entity.getComponent(EntityComponentTypes.Inventory);
-  const equipComp = entity.getComponent(EntityComponentTypes.Equippable);
   const container = invComp?.container;
   if (!container) return;
 
@@ -108,21 +108,18 @@ async function openRequestItemMenu(player, entity) {
     }
   }
 
-  if (equipComp) {
-    const slots = [
-      EquipmentSlot.Mainhand,
-      EquipmentSlot.Offhand,
-      EquipmentSlot.Head,
-      EquipmentSlot.Chest,
-      EquipmentSlot.Legs,
-      EquipmentSlot.Feet
-    ];
-    for (const eqSlot of slots) {
-      const eqItem = equipComp.getEquipment(eqSlot);
-      if (eqItem) {
-        items.push({ kind: "equip", eqSlot, item: eqItem });
-      }
-    }
+  for (const [slotKey, bedrockSlot] of Object.entries(EQUIP_SLOT_MAP)) {
+    const raw = entity.getDynamicProperty(`ai_equip_${slotKey}`);
+    if (!raw) continue;
+    try {
+      const data = JSON.parse(raw);
+      items.push({
+        kind: "equip",
+        slotKey,
+        bedrockSlot,
+        item: new ItemStack(data.typeId, data.amount ?? 1)
+      });
+    } catch { /* ignore */ }
   }
 
   if (items.length === 0) {
@@ -140,7 +137,7 @@ async function openRequestItemMenu(player, entity) {
 
   for (const entry of items) {
     const shortName = entry.item.typeId.replace("minecraft:", "");
-    const tag = entry.kind === "equip" ? ` [${entry.eqSlot}]` : "";
+    const tag = entry.kind === "equip" ? ` [${entry.slotKey}]` : "";
     form.button(`${shortName} x${entry.item.amount}${tag}`);
   }
 
@@ -155,8 +152,11 @@ async function openRequestItemMenu(player, entity) {
   if (!leftover) {
     if (chosen.kind === "inv") {
       container.setItem(chosen.slot, undefined);
-    } else if (equipComp) {
-      equipComp.setEquipment(chosen.eqSlot, undefined);
+    } else {
+      try {
+        entity.runCommand(`replaceitem entity @s ${chosen.bedrockSlot} 0 air`);
+      } catch { /* ignore */ }
+      entity.setDynamicProperty(`ai_equip_${chosen.slotKey}`, undefined);
     }
     player.sendMessage(
       lang === "th"
@@ -166,8 +166,6 @@ async function openRequestItemMenu(player, entity) {
   } else {
     if (chosen.kind === "inv") {
       container.setItem(chosen.slot, leftover);
-    } else if (equipComp) {
-      equipComp.setEquipment(chosen.eqSlot, leftover);
     }
     player.sendMessage(
       lang === "th" ? "§cกระเป๋าของคุณเต็มแล้ว!" : "§cYour inventory is full!"
