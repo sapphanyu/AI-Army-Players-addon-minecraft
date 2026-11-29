@@ -82,16 +82,27 @@ export const LABELS = {
   }
 };
 
-export const ORE_BLOCKS = new Set([
-  "minecraft:coal_ore", "minecraft:deepslate_coal_ore",
-  "minecraft:iron_ore", "minecraft:deepslate_iron_ore",
-  "minecraft:copper_ore", "minecraft:deepslate_copper_ore",
-  "minecraft:gold_ore", "minecraft:deepslate_gold_ore",
-  "minecraft:redstone_ore", "minecraft:deepslate_redstone_ore",
-  "minecraft:lapis_ore", "minecraft:deepslate_lapis_ore",
-  "minecraft:diamond_ore", "minecraft:deepslate_diamond_ore",
-  "minecraft:emerald_ore", "minecraft:deepslate_emerald_ore"
-]);
+export const ORE_MIN_TIER = {
+  "minecraft:coal_ore": 0, "minecraft:deepslate_coal_ore": 0,
+  "minecraft:iron_ore": 1, "minecraft:deepslate_iron_ore": 1,
+  "minecraft:copper_ore": 1, "minecraft:deepslate_copper_ore": 1,
+  "minecraft:lapis_ore": 1, "minecraft:deepslate_lapis_ore": 1,
+  "minecraft:gold_ore": 2, "minecraft:deepslate_gold_ore": 2,
+  "minecraft:redstone_ore": 2, "minecraft:deepslate_redstone_ore": 2,
+  "minecraft:diamond_ore": 2, "minecraft:deepslate_diamond_ore": 2,
+  "minecraft:emerald_ore": 2, "minecraft:deepslate_emerald_ore": 2
+};
+
+export const PICKAXE_TIER_LEVEL = {
+  "minecraft:wooden_pickaxe": 0,
+  "minecraft:golden_pickaxe": 0,
+  "minecraft:stone_pickaxe": 1,
+  "minecraft:iron_pickaxe": 2,
+  "minecraft:diamond_pickaxe": 3,
+  "minecraft:netherite_pickaxe": 3
+};
+
+export const ORE_BLOCKS = new Set(Object.keys(ORE_MIN_TIER));
 
 export const LOG_BLOCKS = new Set([
   "minecraft:oak_log", "minecraft:birch_log", "minecraft:spruce_log",

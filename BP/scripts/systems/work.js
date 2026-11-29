@@ -1,5 +1,14 @@
 import { EntityComponentTypes, world } from "@minecraft/server";
-import { AXE_TIERS, CROP_REPLANT, LOG_BLOCKS, ORE_BLOCKS, PICKAXE_TIERS, TICK_INTERVAL } from "../config.js";
+import {
+  AXE_TIERS,
+  CROP_REPLANT,
+  LOG_BLOCKS,
+  ORE_BLOCKS,
+  ORE_MIN_TIER,
+  PICKAXE_TIERS,
+  PICKAXE_TIER_LEVEL,
+  TICK_INTERVAL
+} from "../config.js";
 import { damageToolInSlot, syncWithTeamChest, trySelfCraft } from "./economy.js";
 import { addExhaustion } from "./survival.js";
 
@@ -32,11 +41,11 @@ function findBestToolSlot(container, tierList) {
   return -1;
 }
 
-function scanBlocks(dim, center, rx, ry, rz, predicate) {
+function scanBlocks(dim, center, rx, ryMin, ryMax, rz, predicate) {
   const cx = Math.floor(center.x);
   const cy = Math.floor(center.y);
   const cz = Math.floor(center.z);
-  for (let dy = -1; dy <= ry; dy++) {
+  for (let dy = ryMin; dy <= ryMax; dy++) {
     for (let dx = -rx; dx <= rx; dx++) {
       for (let dz = -rz; dz <= rz; dz++) {
         try {
@@ -47,6 +56,28 @@ function scanBlocks(dim, center, rx, ry, rz, predicate) {
     }
   }
   return undefined;
+}
+
+function isExposedBlock(dim, block) {
+  const { x, y, z } = block.location;
+  const offsets = [
+    [1, 0, 0], [-1, 0, 0],
+    [0, 1, 0], [0, -1, 0],
+    [0, 0, 1], [0, 0, -1]
+  ];
+  for (const [dx, dy, dz] of offsets) {
+    try {
+      const nb = dim.getBlock({ x: x + dx, y: y + dy, z: z + dz });
+      if (nb && (nb.isAir || nb.isLiquid)) return true;
+    } catch { /* ignore */ }
+  }
+  return false;
+}
+
+function swingArm(entity) {
+  try {
+    entity.playAnimation("animation.humanoid.attack.rotations");
+  } catch { /* ignore */ }
 }
 
 function getWorkCooldown(entity, skill, matchingRole) {
@@ -72,7 +103,7 @@ export function tickWorkAndBase(entity) {
     const lastBedDay = entity.getDynamicProperty("ai_last_bed_day") ?? -1;
     const day = world.getDay();
     if (lastBedDay !== day) {
-      const bed = scanBlocks(entity.dimension, entity.location, 6, 2, 6, (b) => b.typeId === "minecraft:bed");
+      const bed = scanBlocks(entity.dimension, entity.location, 6, -1, 2, 6, (b) => b.typeId === "minecraft:bed");
       if (bed) {
         entity.setDynamicProperty("ai_last_bed_day", day);
         entity.setDynamicProperty("ai_bed_loc", JSON.stringify(bed.location));
@@ -112,9 +143,20 @@ export function tickWorkAndBase(entity) {
       return;
     }
 
-    const ore = scanBlocks(entity.dimension, entity.location, 5, 3, 5, (b) => ORE_BLOCKS.has(b.typeId));
+    const pickItem = container.getItem(pickSlot);
+    const pickTier = PICKAXE_TIER_LEVEL[pickItem?.typeId] ?? 0;
+
+    // Only mine exposed ores that the current pickaxe tier can harvest
+    const ore = scanBlocks(entity.dimension, entity.location, 5, -1, 4, 5, (b) => {
+      if (!ORE_BLOCKS.has(b.typeId)) return false;
+      const reqTier = ORE_MIN_TIER[b.typeId] ?? 0;
+      if (pickTier < reqTier) return false;
+      return isExposedBlock(entity.dimension, b);
+    });
+
     if (ore) {
       const { x, y, z } = ore.location;
+      swingArm(entity);
       entity.dimension.runCommand(`setblock ${x} ${y} ${z} air destroy`);
       damageToolInSlot(entity, container, pickSlot);
       addSkillXp(entity, "mining", 2);
@@ -128,9 +170,11 @@ export function tickWorkAndBase(entity) {
       axeSlot = findBestToolSlot(container, AXE_TIERS);
     }
 
-    const log = scanBlocks(entity.dimension, entity.location, 6, 5, 6, (b) => LOG_BLOCKS.has(b.typeId));
+    // Chop full tree: 2 blocks horizontal radius, up to 7 blocks vertical height
+    const log = scanBlocks(entity.dimension, entity.location, 2, -1, 7, 2, (b) => LOG_BLOCKS.has(b.typeId));
     if (log) {
       const { x, y, z } = log.location;
+      swingArm(entity);
       entity.dimension.runCommand(`setblock ${x} ${y} ${z} air destroy`);
       if (axeSlot !== -1) damageToolInSlot(entity, container, axeSlot);
       addSkillXp(entity, "woodcutting", 2);
@@ -138,7 +182,7 @@ export function tickWorkAndBase(entity) {
       entity.setDynamicProperty("ai_work_cd", getWorkCooldown(entity, "woodcutting", "miner"));
     }
   } else if (mode === "farm") {
-    const crop = scanBlocks(entity.dimension, entity.location, 6, 2, 6, (b) => {
+    const crop = scanBlocks(entity.dimension, entity.location, 6, -1, 2, 6, (b) => {
       const info = CROP_REPLANT[b.typeId];
       if (!info) return false;
       const growth = b.permutation.getState("growth");
@@ -149,6 +193,7 @@ export function tickWorkAndBase(entity) {
       const cropId = crop.typeId;
       const info = CROP_REPLANT[cropId];
       const { x, y, z } = crop.location;
+      swingArm(entity);
       entity.dimension.runCommand(`setblock ${x} ${y} ${z} air destroy`);
 
       // Replant if AI has seeds in its own inventory

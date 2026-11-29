@@ -31,10 +31,10 @@
           "all_items": true
         },
         "minecraft:behavior.pickup_items": {
-          "priority": 2,
-          "max_dist": 8.0,
-          "goal_radius": 1.8,
-          "speed_multiplier": 1.1,
+          "priority": 1,
+          "max_dist": 12.0,
+          "goal_radius": 1.5,
+          "speed_multiplier": 1.2,
           "pickup_based_on_chance": false,
           "can_pickup_any_item": true
         },
@@ -127,6 +127,19 @@
         "minecraft:behavior.random_stroll": {
           "priority": 5,
           "speed_multiplier": 0.9
+        }
+      },
+      "ai_army:ranged_archer": {
+        "minecraft:shooter": {
+          "def": "minecraft:arrow"
+        },
+        "minecraft:behavior.ranged_attack": {
+          "priority": 2,
+          "attack_interval_min": 1.2,
+          "attack_interval_max": 2.2,
+          "attack_radius": 15.0,
+          "charge_charged_trigger": 0.0,
+          "charge_shoot_trigger": 1.0
         }
       },
       "ai_army:variant_0": { "minecraft:variant": { "value": 0 } },
@@ -248,6 +261,12 @@
         "add": {
           "component_groups": ["ai_army:mode_work"]
         }
+      },
+      "ai_army:enable_ranged": {
+        "add": { "component_groups": ["ai_army:ranged_archer"] }
+      },
+      "ai_army:disable_ranged": {
+        "remove": { "component_groups": ["ai_army:ranged_archer"] }
       },
       "ai_army:set_variant_0": {
         "remove": { "component_groups": ["ai_army:variant_1", "ai_army:variant_2", "ai_army:variant_3", "ai_army:variant_4", "ai_army:variant_5"] },

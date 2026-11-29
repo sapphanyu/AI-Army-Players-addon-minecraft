@@ -4,7 +4,7 @@
     "name": "AI Army Players (Behavior Pack)",
     "description": "AI Player companions with zero-cheat economy, Java-style regeneration, survival stats, and simulated Thai/English dialogue.",
     "uuid": "b8c4e2a1-7f3d-4a9e-9c12-100000000001",
-    "version": [0, 2, 0],
+    "version": [0, 2, 1],
     "min_engine_version": [1, 21, 0]
   },
   "modules": [

@@ -173,6 +173,27 @@ world.afterEvents.entityHurt.subscribe((ev) => {
   }
 });
 
+// Zero-cheat arrow consumption when Archer fires a bow
+world.afterEvents.projectileHitEntity.subscribe((ev) => {
+  const shooter = ev.source;
+  if (!shooter || shooter.typeId !== "ai_army:companion") return;
+  if (ev.projectile?.typeId !== "minecraft:arrow") return;
+  const container = shooter.getComponent(EntityComponentTypes.Inventory)?.container;
+  if (!container) return;
+  for (let i = 0; i < container.size; i++) {
+    const it = container.getItem(i);
+    if (it && it.typeId === "minecraft:arrow") {
+      if (it.amount > 1) {
+        it.amount -= 1;
+        container.setItem(i, it);
+      } else {
+        container.setItem(i, undefined);
+      }
+      break;
+    }
+  }
+});
+
 // 5. Main 10-tick (0.5s) Simulation Loop
 system.runInterval(() => {
   const recruitedList = [];

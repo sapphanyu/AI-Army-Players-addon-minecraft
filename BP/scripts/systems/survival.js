@@ -1,4 +1,4 @@
-import { EntityComponentTypes } from "@minecraft/server";
+import { EntityComponentTypes, ItemStack } from "@minecraft/server";
 import { ARMOR_SLOTS, FOOD_STATS, WEAPON_PRIORITY, TICK_INTERVAL } from "../config.js";
 import { speak } from "./social.js";
 
@@ -128,7 +128,7 @@ function tryEatFromInventory(entity, healthComp, hunger) {
 }
 
 /**
- * Pick up nearby dropped items within 2.5 blocks into the companion's 27-slot inventory.
+ * Pick up nearby dropped items within 2.5 blocks, and walk toward items within 10 blocks.
  */
 function pickupNearbyItems(entity) {
   const invComp = entity.getComponent(EntityComponentTypes.Inventory);
@@ -140,20 +140,50 @@ function pickupNearbyItems(entity) {
     nearby = entity.dimension.getEntities({
       type: "minecraft:item",
       location: entity.location,
-      maxDistance: 2.5
+      maxDistance: 10
     });
   } catch {
     return;
   }
 
+  let nearestItem = undefined;
+  let nearestDistSq = 999;
+
   for (const itemEnt of nearby) {
     const itemComp = itemEnt.getComponent(EntityComponentTypes.Item);
     if (!itemComp || !itemComp.itemStack) continue;
-    const leftover = container.addItem(itemComp.itemStack);
-    if (!leftover) {
+    const dx = itemEnt.location.x - entity.location.x;
+    const dy = itemEnt.location.y - entity.location.y;
+    const dz = itemEnt.location.z - entity.location.z;
+    const distSq = dx * dx + dy * dy + dz * dz;
+
+    if (distSq <= 6.25) {
+      const leftover = container.addItem(itemComp.itemStack);
+      if (!leftover) {
+        try {
+          entity.dimension.playSound("random.pop", entity.location);
+          itemEnt.remove();
+        } catch { /* ignore */ }
+      }
+    } else if (distSq < nearestDistSq) {
+      nearestDistSq = distSq;
+      nearestItem = itemEnt;
+    }
+  }
+
+  const mode = entity.getDynamicProperty("ai_mode") ?? "follow";
+  if (nearestItem && mode !== "stay") {
+    const dx = nearestItem.location.x - entity.location.x;
+    const dz = nearestItem.location.z - entity.location.z;
+    const len = Math.sqrt(dx * dx + dz * dz);
+    if (len > 0.1) {
+      const yaw = (Math.atan2(-dx, dz) * 180) / Math.PI;
       try {
-        entity.dimension.playSound("random.pop", entity.location);
-        itemEnt.remove();
+        entity.setRotation({ x: 0, y: yaw });
+        const vel = entity.getVelocity();
+        if (Math.abs(vel.y) < 0.08) {
+          entity.applyImpulse({ x: (dx / len) * 0.22, y: 0, z: (dz / len) * 0.22 });
+        }
       } catch { /* ignore */ }
     }
   }
@@ -196,7 +226,40 @@ function autoEquipGear(entity) {
     }
   };
 
-  equipFromPriority("Mainhand", WEAPON_PRIORITY);
+  // Archer Role: equip Bow & enable ranged attack when arrows are in inventory
+  const role = entity.getDynamicProperty("ai_role") ?? "vanguard";
+  let arrowCount = 0;
+  for (let i = 0; i < container.size; i++) {
+    const it = container.getItem(i);
+    if (it && it.typeId === "minecraft:arrow") arrowCount += it.amount;
+  }
+
+  if (role === "archer" && arrowCount > 0) {
+    const currentMainRaw = entity.getDynamicProperty("ai_equip_Mainhand");
+    const hasBowEquipped = currentMainRaw && currentMainRaw.includes("minecraft:bow");
+    if (!hasBowEquipped) {
+      // If holding melee weapon, move it back to inventory before equipping bow
+      if (currentMainRaw) {
+        try {
+          const old = JSON.parse(currentMainRaw);
+          container.addItem(new ItemStack(old.typeId, 1));
+        } catch { /* ignore */ }
+        entity.setDynamicProperty("ai_equip_Mainhand", undefined);
+      }
+      equipFromPriority("Mainhand", ["minecraft:bow"]);
+    }
+    const nowRaw = entity.getDynamicProperty("ai_equip_Mainhand");
+    if (nowRaw && nowRaw.includes("minecraft:bow")) {
+      entity.triggerEvent("ai_army:enable_ranged");
+    } else {
+      entity.triggerEvent("ai_army:disable_ranged");
+      equipFromPriority("Mainhand", WEAPON_PRIORITY);
+    }
+  } else {
+    entity.triggerEvent("ai_army:disable_ranged");
+    equipFromPriority("Mainhand", WEAPON_PRIORITY);
+  }
+
   equipFromPriority("Head", ARMOR_SLOTS.Head);
   equipFromPriority("Chest", ARMOR_SLOTS.Chest);
   equipFromPriority("Legs", ARMOR_SLOTS.Legs);
