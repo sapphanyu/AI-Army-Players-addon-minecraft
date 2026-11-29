@@ -44,13 +44,13 @@ export function openCompanionMenu(player, entity) {
     if (lang === "th") {
       form
         .button("📋 สั่งงาน (Follow / Stay / Guard)")
-        .button("🎒 ขอของจาก AI (ดูของที่ถือครอง)")
+        .button("🛡 ขออุปกรณ์ที่สวมใส่อยู่คืน")
         .button("💬 คุยเล่น (เพิ่มความสนิท)")
         .button("⚙ ตั้งค่า (ชื่อ / สกิน / บทบาท / ภาษา)");
     } else {
       form
         .button("📋 Commands (Follow / Stay / Guard)")
-        .button("🎒 Request Item from AI")
+        .button("🛡 Request Equipped Gear")
         .button("💬 Chat (Boost Trust)")
         .button("⚙ Settings (Name / Skin / Role / Lang)");
     }
@@ -96,17 +96,7 @@ async function openCommandMenu(player, entity) {
 
 async function openRequestItemMenu(player, entity) {
   const lang = getLang(entity);
-  const invComp = entity.getComponent(EntityComponentTypes.Inventory);
-  const container = invComp?.container;
-  if (!container) return;
-
   const items = [];
-  for (let i = 0; i < container.size; i++) {
-    const item = container.getItem(i);
-    if (item) {
-      items.push({ kind: "inv", slot: i, item });
-    }
-  }
 
   for (const [slotKey, bedrockSlot] of Object.entries(EQUIP_SLOT_MAP)) {
     const raw = entity.getDynamicProperty(`ai_equip_${slotKey}`);
@@ -114,7 +104,6 @@ async function openRequestItemMenu(player, entity) {
     try {
       const data = JSON.parse(raw);
       items.push({
-        kind: "equip",
         slotKey,
         bedrockSlot,
         item: new ItemStack(data.typeId, data.amount ?? 1)
@@ -125,20 +114,19 @@ async function openRequestItemMenu(player, entity) {
   if (items.length === 0) {
     player.sendMessage(
       lang === "th"
-        ? `§7[${entity.nameTag}] ตอนนี้ในกระเป๋าไม่มีของเลย`
-        : `§7[${entity.nameTag}] has no items in inventory.`
+        ? `§7[${entity.nameTag}] ตอนนี้ไม่ได้สวมใส่อุปกรณ์ใดๆ อยู่`
+        : `§7[${entity.nameTag}] has no equipped gear right now.`
     );
     return;
   }
 
   const form = new ActionFormData()
-    .title(lang === "th" ? "ขอของจาก AI" : "Request Item")
-    .body(lang === "th" ? "เลือกไอเทมที่ต้องการรับคืนเข้ากระเป๋าคุณ:" : "Select an item to take:");
+    .title(lang === "th" ? "ขออุปกรณ์ที่สวมใส่อยู่คืน" : "Request Equipped Gear")
+    .body(lang === "th" ? "เลือกอุปกรณ์ที่ต้องการรับคืนเข้ากระเป๋าคุณ:" : "Select equipped gear to take back:");
 
   for (const entry of items) {
     const shortName = entry.item.typeId.replace("minecraft:", "");
-    const tag = entry.kind === "equip" ? ` [${entry.slotKey}]` : "";
-    form.button(`${shortName} x${entry.item.amount}${tag}`);
+    form.button(`${shortName} [${entry.slotKey}]`);
   }
 
   const res = await form.show(player);
@@ -150,23 +138,16 @@ async function openRequestItemMenu(player, entity) {
 
   const leftover = playerInv.addItem(chosen.item);
   if (!leftover) {
-    if (chosen.kind === "inv") {
-      container.setItem(chosen.slot, undefined);
-    } else {
-      try {
-        entity.runCommand(`replaceitem entity @s ${chosen.bedrockSlot} 0 air`);
-      } catch { /* ignore */ }
-      entity.setDynamicProperty(`ai_equip_${chosen.slotKey}`, undefined);
-    }
+    try {
+      entity.runCommand(`replaceitem entity @s ${chosen.bedrockSlot} 0 air`);
+    } catch { /* ignore */ }
+    entity.setDynamicProperty(`ai_equip_${chosen.slotKey}`, undefined);
     player.sendMessage(
       lang === "th"
-        ? `§aรับ ${chosen.item.typeId.replace("minecraft:", "")} x${chosen.item.amount} จาก ${entity.nameTag} แล้ว`
-        : `§aReceived ${chosen.item.typeId.replace("minecraft:", "")} x${chosen.item.amount} from ${entity.nameTag}`
+        ? `§aรับ ${chosen.item.typeId.replace("minecraft:", "")} [${chosen.slotKey}] จาก ${entity.nameTag} แล้ว`
+        : `§aReceived ${chosen.item.typeId.replace("minecraft:", "")} [${chosen.slotKey}] from ${entity.nameTag}`
     );
   } else {
-    if (chosen.kind === "inv") {
-      container.setItem(chosen.slot, leftover);
-    }
     player.sendMessage(
       lang === "th" ? "§cกระเป๋าของคุณเต็มแล้ว!" : "§cYour inventory is full!"
     );
