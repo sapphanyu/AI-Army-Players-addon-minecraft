@@ -1,4 +1,4 @@
-import { EntityComponentTypes, system } from "@minecraft/server";
+import { EntityComponentTypes, EquipmentSlot, system } from "@minecraft/server";
 import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 import { LABELS, PERSONALITIES, ROLES, SKIN_COUNT } from "../config.js";
 import { addFriendship, speak } from "../systems/social.js";
@@ -96,6 +96,7 @@ async function openCommandMenu(player, entity) {
 async function openRequestItemMenu(player, entity) {
   const lang = getLang(entity);
   const invComp = entity.getComponent(EntityComponentTypes.Inventory);
+  const equipComp = entity.getComponent(EntityComponentTypes.Equippable);
   const container = invComp?.container;
   if (!container) return;
 
@@ -103,7 +104,24 @@ async function openRequestItemMenu(player, entity) {
   for (let i = 0; i < container.size; i++) {
     const item = container.getItem(i);
     if (item) {
-      items.push({ slot: i, item });
+      items.push({ kind: "inv", slot: i, item });
+    }
+  }
+
+  if (equipComp) {
+    const slots = [
+      EquipmentSlot.Mainhand,
+      EquipmentSlot.Offhand,
+      EquipmentSlot.Head,
+      EquipmentSlot.Chest,
+      EquipmentSlot.Legs,
+      EquipmentSlot.Feet
+    ];
+    for (const eqSlot of slots) {
+      const eqItem = equipComp.getEquipment(eqSlot);
+      if (eqItem) {
+        items.push({ kind: "equip", eqSlot, item: eqItem });
+      }
     }
   }
 
@@ -122,7 +140,8 @@ async function openRequestItemMenu(player, entity) {
 
   for (const entry of items) {
     const shortName = entry.item.typeId.replace("minecraft:", "");
-    form.button(`${shortName} x${entry.item.amount}`);
+    const tag = entry.kind === "equip" ? ` [${entry.eqSlot}]` : "";
+    form.button(`${shortName} x${entry.item.amount}${tag}`);
   }
 
   const res = await form.show(player);
@@ -134,14 +153,22 @@ async function openRequestItemMenu(player, entity) {
 
   const leftover = playerInv.addItem(chosen.item);
   if (!leftover) {
-    container.setItem(chosen.slot, undefined);
+    if (chosen.kind === "inv") {
+      container.setItem(chosen.slot, undefined);
+    } else if (equipComp) {
+      equipComp.setEquipment(chosen.eqSlot, undefined);
+    }
     player.sendMessage(
       lang === "th"
         ? `§aรับ ${chosen.item.typeId.replace("minecraft:", "")} x${chosen.item.amount} จาก ${entity.nameTag} แล้ว`
         : `§aReceived ${chosen.item.typeId.replace("minecraft:", "")} x${chosen.item.amount} from ${entity.nameTag}`
     );
   } else {
-    container.setItem(chosen.slot, leftover);
+    if (chosen.kind === "inv") {
+      container.setItem(chosen.slot, leftover);
+    } else if (equipComp) {
+      equipComp.setEquipment(chosen.eqSlot, leftover);
+    }
     player.sendMessage(
       lang === "th" ? "§cกระเป๋าของคุณเต็มแล้ว!" : "§cYour inventory is full!"
     );

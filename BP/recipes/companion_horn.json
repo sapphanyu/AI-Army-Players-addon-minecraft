@@ -15,6 +15,10 @@
       "E": { "item": "minecraft:emerald" },
       "S": { "item": "minecraft:stick" }
     },
+    "unlock": [
+      { "item": "minecraft:emerald" },
+      { "item": "minecraft:gold_ingot" }
+    ],
     "result": {
       "item": "ai_army:companion_horn",
       "count": 1

@@ -4,9 +4,6 @@
   "texture_data": {
     "ai_army:companion_horn": {
       "textures": "textures/items/companion_horn"
-    },
-    "ai_army:revive_charm": {
-      "textures": "textures/items/revive_charm"
     }
   }
 }

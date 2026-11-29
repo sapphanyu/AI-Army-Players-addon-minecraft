@@ -22,7 +22,7 @@
         "minecraft:is_tamed": {},
         "minecraft:inventory": {
           "inventory_size": 27,
-          "container_type": "horse",
+          "container_type": "inventory",
           "can_be_siphoned_from": false,
           "private": false,
           "restrict_to_owner": false
@@ -122,6 +122,9 @@
     "components": {
       "minecraft:type_family": {
         "family": ["ai_player", "player_like", "mob"]
+      },
+      "minecraft:tameable": {
+        "probability": 1.0
       },
       "minecraft:health": {
         "value": 20,

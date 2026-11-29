@@ -1,5 +1,5 @@
 import { EquipmentSlot, EntityComponentTypes } from "@minecraft/server";
-import { FOOD_STATS, WEAPON_PRIORITY, TICK_INTERVAL } from "../config.js";
+import { ARMOR_SLOTS, FOOD_STATS, WEAPON_PRIORITY, TICK_INTERVAL } from "../config.js";
 import { speak } from "./social.js";
 
 /**
@@ -119,27 +119,35 @@ function tryEatFromInventory(entity, healthComp, hunger) {
 }
 
 /**
- * Auto-equip the best weapon from the companion's own inventory if mainhand is empty.
+ * Auto-equip the best weapon and armor from the companion's own inventory if slots are empty.
  */
-function autoEquipWeapon(entity) {
+function autoEquipGear(entity) {
   const equipComp = entity.getComponent(EntityComponentTypes.Equippable);
   const invComp = entity.getComponent(EntityComponentTypes.Inventory);
   if (!equipComp || !invComp || !invComp.container) return;
 
-  const currentMain = equipComp.getEquipment(EquipmentSlot.Mainhand);
-  if (currentMain) return;
-
   const container = invComp.container;
-  for (const weaponId of WEAPON_PRIORITY) {
-    for (let i = 0; i < container.size; i++) {
-      const item = container.getItem(i);
-      if (item && item.typeId === weaponId) {
-        equipComp.setEquipment(EquipmentSlot.Mainhand, item);
-        container.setItem(i, undefined);
-        return;
+
+  const equipFromPriority = (slotEnum, priorityList) => {
+    if (equipComp.getEquipment(slotEnum)) return;
+    for (const itemId of priorityList) {
+      for (let i = 0; i < container.size; i++) {
+        const item = container.getItem(i);
+        if (item && item.typeId === itemId) {
+          equipComp.setEquipment(slotEnum, item);
+          container.setItem(i, undefined);
+          return;
+        }
       }
     }
-  }
+  };
+
+  equipFromPriority(EquipmentSlot.Mainhand, WEAPON_PRIORITY);
+  equipFromPriority(EquipmentSlot.Head, ARMOR_SLOTS.Head);
+  equipFromPriority(EquipmentSlot.Chest, ARMOR_SLOTS.Chest);
+  equipFromPriority(EquipmentSlot.Legs, ARMOR_SLOTS.Legs);
+  equipFromPriority(EquipmentSlot.Feet, ARMOR_SLOTS.Feet);
+  equipFromPriority(EquipmentSlot.Offhand, ARMOR_SLOTS.Offhand);
 }
 
 /**
@@ -210,6 +218,6 @@ export function tickSurvival(entity) {
     speak(entity, "lowHp");
   }
 
-  // Auto-equip weapon from inventory
-  autoEquipWeapon(entity);
+  // Auto-equip weapon and armor from inventory
+  autoEquipGear(entity);
 }

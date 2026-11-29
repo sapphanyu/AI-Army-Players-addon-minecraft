@@ -9,7 +9,6 @@ import {
 } from "./config.js";
 import { initSurvivalStats, tickSurvival } from "./systems/survival.js";
 import { addFriendship, speak, tryAiBanter } from "./systems/social.js";
-import { instantReviveForOwner, queueCompanionRespawn, tickRespawnQueue } from "./systems/respawn.js";
 import { openCompanionMenu } from "./ui/companion_menu.js";
 
 function countOwnedCompanions(ownerId) {
@@ -103,7 +102,7 @@ world.beforeEvents.playerInteractWithEntity.subscribe((ev) => {
   openCompanionMenu(player, target);
 });
 
-// 2. Item Use: Companion Horn (summon) & Revive Charm (instant revive)
+// 2. Item Use: Companion Horn (summon)
 world.afterEvents.itemUse.subscribe((ev) => {
   const { source: player, itemStack } = ev;
   if (!itemStack) return;
@@ -121,7 +120,7 @@ world.afterEvents.itemUse.subscribe((ev) => {
     const companion = player.dimension.spawnEntity("ai_army:companion", loc);
     setupRecruitedCompanion(companion, player);
 
-    // Consume horn (or keep as reusable? Zero-cheat: horn is consumed on summon)
+    // Zero-cheat: horn is consumed on summon
     const inv = player.getComponent(EntityComponentTypes.Inventory)?.container;
     if (inv) {
       const held = inv.getItem(player.selectedSlotIndex);
@@ -132,28 +131,23 @@ world.afterEvents.itemUse.subscribe((ev) => {
         inv.setItem(player.selectedSlotIndex, undefined);
       }
     }
-  } else if (itemStack.typeId === "ai_army:revive_charm") {
-    if (instantReviveForOwner(player)) {
-      const inv = player.getComponent(EntityComponentTypes.Inventory)?.container;
-      if (inv) {
-        const held = inv.getItem(player.selectedSlotIndex);
-        if (held && held.amount > 1) {
-          held.amount -= 1;
-          inv.setItem(player.selectedSlotIndex, held);
-        } else if (held) {
-          inv.setItem(player.selectedSlotIndex, undefined);
-        }
-      }
-    } else {
-      player.sendMessage("§7ไม่มี AI ที่กำลังรอฟื้นคืนชีพอยู่ในขณะนี้");
-    }
   }
 });
 
-// 3. Death -> Queue for 30s Respawn
+// 3. Death -> Notify owner (permanent death, drops all items)
 world.afterEvents.entityDie.subscribe((ev) => {
-  if (ev.deadEntity.typeId === "ai_army:companion") {
-    queueCompanionRespawn(ev.deadEntity);
+  const dead = ev.deadEntity;
+  if (dead.typeId !== "ai_army:companion") return;
+  const ownerId = dead.getDynamicProperty("ai_owner");
+  if (!ownerId) return;
+  const owner = world.getAllPlayers().find((p) => p.id === ownerId);
+  if (owner) {
+    const lang = dead.getDynamicProperty("ai_lang") ?? "th";
+    owner.sendMessage(
+      lang === "th"
+        ? `§c[${dead.nameTag || "AI"}] เสียชีวิตแล้ว!`
+        : `§c[${dead.nameTag || "AI"}] has died!`
+    );
   }
 });
 
@@ -169,8 +163,6 @@ world.afterEvents.entityHurt.subscribe((ev) => {
 
 // 5. Main 10-tick (0.5s) Simulation Loop
 system.runInterval(() => {
-  tickRespawnQueue(TICK_INTERVAL);
-
   const recruitedList = [];
   for (const dimId of ["overworld", "nether", "the_end"]) {
     try {

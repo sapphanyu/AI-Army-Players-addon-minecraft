@@ -1,5 +1,4 @@
 export const MAX_PARTY_SIZE = 10;
-export const RESPAWN_COOLDOWN_TICKS = 600; // 30 seconds (20 ticks/sec)
 export const TICK_INTERVAL = 10; // 0.5 seconds (10 ticks) - matches Java fast regen cadence
 
 export const PERSONALITIES = ["brave", "cheerful", "calm"];
@@ -53,6 +52,14 @@ export const WEAPON_PRIORITY = [
   "minecraft:stone_axe",
   "minecraft:wooden_axe"
 ];
+
+export const ARMOR_SLOTS = {
+  Head: ["minecraft:netherite_helmet", "minecraft:diamond_helmet", "minecraft:iron_helmet", "minecraft:chainmail_helmet", "minecraft:golden_helmet", "minecraft:leather_helmet"],
+  Chest: ["minecraft:netherite_chestplate", "minecraft:diamond_chestplate", "minecraft:iron_chestplate", "minecraft:chainmail_chestplate", "minecraft:golden_chestplate", "minecraft:leather_chestplate"],
+  Legs: ["minecraft:netherite_leggings", "minecraft:diamond_leggings", "minecraft:iron_leggings", "minecraft:chainmail_leggings", "minecraft:golden_leggings", "minecraft:leather_leggings"],
+  Feet: ["minecraft:netherite_boots", "minecraft:diamond_boots", "minecraft:iron_boots", "minecraft:chainmail_boots", "minecraft:golden_boots", "minecraft:leather_boots"],
+  Offhand: ["minecraft:totem_of_undying", "minecraft:shield"]
+};
 
 export const LABELS = {
   th: {
