@@ -8,7 +8,9 @@ import {
   TICK_INTERVAL
 } from "./config.js";
 import { initSurvivalStats, tickSurvival } from "./systems/survival.js";
-import { damageEquippedSlot, dropAllEquippedGear, getSharpnessBonus } from "./systems/gear.js";
+import { consumeArcherShot, damageEquippedSlot, dropAllEquippedGear, getSharpnessBonus } from "./systems/gear.js";
+import { tickCombat, tryShieldBlock, tryTotemSave } from "./systems/combat.js";
+import { handleOwnerDimensionChange, tickTravel } from "./systems/travel.js";
 import { adjustFriendship, speak } from "./systems/social.js";
 import { countPartySize, ensureCompanionId, removeFromRoster, syncCompanionRoster } from "./systems/registry.js";
 import { openCompanionMenu } from "./ui/companion_menu.js";
@@ -159,14 +161,39 @@ world.afterEvents.entityHurt.subscribe((ev) => {
       speak(victim, "ownerHit", true);
     } else {
       const cause = ev.damageSource?.cause;
-      if (cause !== "starve" && cause !== "drowning" && cause !== "fall") {
+      const blocked = tryShieldBlock(victim, attacker, ev.damage, cause);
+      if (!blocked && cause !== "starve" && cause !== "drowning" && cause !== "fall") {
         damageEquippedSlot(victim, "Head", 1);
         damageEquippedSlot(victim, "Chest", 1);
         damageEquippedSlot(victim, "Legs", 1);
         damageEquippedSlot(victim, "Feet", 1);
       }
+      tryTotemSave(victim);
     }
   }
+});
+
+// 3b. Zero-Cheat Archer Arrow Consumption (deduplicated per projectile ID)
+const consumedProjectiles = new Set();
+function onArcherArrowHit(ev) {
+  const shooter = ev.source;
+  const proj = ev.projectile;
+  if (!shooter || shooter.typeId !== "ai_army:companion") return;
+  if (!proj || proj.typeId !== "minecraft:arrow") return;
+  if (consumedProjectiles.has(proj.id)) return;
+  consumedProjectiles.add(proj.id);
+  if (consumedProjectiles.size > 120) consumedProjectiles.clear();
+  consumeArcherShot(shooter);
+}
+world.afterEvents.projectileHitEntity.subscribe(onArcherArrowHit);
+world.afterEvents.projectileHitBlock.subscribe(onArcherArrowHit);
+
+// 3c. Cross-Dimension Travel (Follow mode companions warp with Owner to Nether/End)
+world.afterEvents.playerDimensionChange.subscribe((ev) => {
+  const { player, fromDimension, toDimension, toLocation } = ev;
+  system.runTimeout(() => {
+    handleOwnerDimensionChange(player, fromDimension, toDimension, toLocation);
+  }, 10);
 });
 
 // 4. Permadeath: Drop 100% reconstructed Gear Snapshots & remove from Roster
@@ -204,6 +231,8 @@ system.runInterval(() => {
       for (const entity of entities) {
         if (!entity.getDynamicProperty("ai_owner")) continue;
         tickSurvival(entity);
+        tickCombat(entity);
+        tickTravel(entity);
         if (shouldSyncRoster) {
           syncCompanionRoster(entity);
         }

@@ -3,6 +3,7 @@ import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 import { EQUIP_SLOT_MAP, LABELS, PERSONALITIES, ROLES, SKIN_COUNT } from "../config.js";
 import { getEquippedSnapshot, unequipSlotToPlayer } from "../systems/gear.js";
 import { adjustFriendship, speak } from "../systems/social.js";
+import { getGuardPost, setGuardPost } from "../systems/travel.js";
 
 function getLang(entity) {
   return entity.getDynamicProperty("ai_lang") ?? "th";
@@ -27,12 +28,16 @@ function buildStatusBody(entity) {
   const friendship = entity.getDynamicProperty("ai_friendship") ?? 15;
   const mood = entity.getDynamicProperty("ai_mood") ?? "neutral";
   const chatOn = entity.getDynamicProperty("ai_chat_enabled") !== false;
+  const guardPost = mode === "guard" ? getGuardPost(entity) : undefined;
+  const guardLineTh = guardPost ? `§7📍 จุดเฝ้ายาม: (${guardPost.x}, ${guardPost.y}, ${guardPost.z})\n` : "";
+  const guardLineEn = guardPost ? `§7📍 Guard Post: (${guardPost.x}, ${guardPost.y}, ${guardPost.z})\n` : "";
 
   if (lang === "th") {
     return (
       `§c❤ เลือด: §f${hp}/20   §6🍖 ความหิว: §f${hunger}/20 §7(Sat: ${sat})\n` +
       `§e⚡ โหมด: §f${LABELS.th.mode[mode] ?? mode}   §b🛡 บทบาท: §f${LABELS.th.role[role] ?? role}\n` +
       `§d💬 บุคลิก: §f${LABELS.th.personality[personality] ?? personality}   §a🤝 ความสนิท: §f${friendship}/100 (${LABELS.th.mood[mood]})\n` +
+      guardLineTh +
       `§7🔊 แชทอัตโนมัติ: ${chatOn ? "§aเปิด" : "§cปิด"}\n\n` +
       `§7(เคล็ดลับ: ย่อตัว + คลิกขวา เพื่อเปิดกระเป๋า 27 ช่อง)`
     );
@@ -41,6 +46,7 @@ function buildStatusBody(entity) {
     `§c❤ HP: §f${hp}/20   §6🍖 Hunger: §f${hunger}/20 §7(Sat: ${sat})\n` +
     `§e⚡ Mode: §f${LABELS.en.mode[mode] ?? mode}   §b🛡 Role: §f${LABELS.en.role[role] ?? role}\n` +
     `§d💬 Personality: §f${LABELS.en.personality[personality] ?? personality}   §a🤝 Trust: §f${friendship}/100 (${LABELS.en.mood[mood]})\n` +
+    guardLineEn +
     `§7🔊 Auto-Chat: ${chatOn ? "§aON" : "§cOFF"}\n\n` +
     `§7(Tip: Sneak + Interact to open 27-slot inventory)`
   );
@@ -104,10 +110,15 @@ async function openCommandMenu(player, entity) {
   const chosen = modes[res.selection];
   entity.setDynamicProperty("ai_mode", chosen);
   entity.triggerEvent(`ai_army:set_mode_${chosen}`);
+  let extra = "";
+  if (chosen === "guard") {
+    const post = setGuardPost(entity);
+    extra = ` (${post.x}, ${post.y}, ${post.z})`;
+  }
   player.sendMessage(
     lang === "th"
-      ? `§e[${entity.nameTag}]§r เปลี่ยนโหมดเป็น: ${LABELS.th.mode[chosen]}`
-      : `§e[${entity.nameTag}]§r Mode set to: ${LABELS.en.mode[chosen]}`
+      ? `§e[${entity.nameTag}]§r เปลี่ยนโหมดเป็น: ${LABELS.th.mode[chosen]}${extra}`
+      : `§e[${entity.nameTag}]§r Mode set to: ${LABELS.en.mode[chosen]}${extra}`
   );
 }
 

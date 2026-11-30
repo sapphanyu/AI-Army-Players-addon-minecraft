@@ -94,17 +94,63 @@ function scoreGear(snapshot, priorityList) {
   return tierScore + enchScore;
 }
 
+function countItemInContainer(container, typeId) {
+  let total = 0;
+  for (let i = 0; i < container.size; i++) {
+    const it = container.getItem(i);
+    if (it && it.typeId === typeId) total += it.amount;
+  }
+  return total;
+}
+
+function returnSnapshotToInventory(entity, container, snap) {
+  if (!snap) return;
+  const oldStack = deserializeItemStack(snap);
+  const leftover = container.addItem(oldStack);
+  if (leftover) {
+    entity.dimension.spawnItem(leftover, entity.location);
+  }
+}
+
 /**
  * Auto-equip empty slots OR auto-upgrade if a strictly better item is found in 27-slot inventory.
- * Swaps old equipped Gear Snapshot safely back into the 27-slot inventory.
+ * Handles Archer Role bow + arrow selection and swaps old Gear Snapshot safely back into inventory.
  */
 export function autoEquipAndUpgrade(entity) {
   const invComp = entity.getComponent(EntityComponentTypes.Inventory);
   if (!invComp || !invComp.container) return;
   const container = invComp.container;
 
+  const role = entity.getDynamicProperty("ai_role") ?? "vanguard";
+  const arrowCount = countItemInContainer(container, "minecraft:arrow");
+  const currentMain = getEquippedSnapshot(entity, "Mainhand");
+
+  let mainhandPriority = WEAPON_PRIORITY;
+  const wantsRanged = role === "archer" && arrowCount > 0;
+
+  if (wantsRanged) {
+    const hasBowInBag = countItemInContainer(container, "minecraft:bow") > 0;
+    const holdingBow = currentMain?.typeId === "minecraft:bow";
+    if (holdingBow || hasBowInBag) {
+      mainhandPriority = ["minecraft:bow"];
+      if (!holdingBow && currentMain) {
+        returnSnapshotToInventory(entity, container, currentMain);
+        setEquippedSnapshot(entity, "Mainhand", undefined);
+      }
+    }
+  } else {
+    // If Archer ran out of arrows or changed Role, stow Bow safely back to inventory so sword equips
+    if (currentMain?.typeId === "minecraft:bow") {
+      returnSnapshotToInventory(entity, container, currentMain);
+      setEquippedSnapshot(entity, "Mainhand", undefined);
+      if (role === "archer" && arrowCount === 0) {
+        speak(entity, "noArrows");
+      }
+    }
+  }
+
   const slotConfigs = [
-    ["Mainhand", WEAPON_PRIORITY],
+    ["Mainhand", mainhandPriority],
     ["Head", ARMOR_SLOTS.Head],
     ["Chest", ARMOR_SLOTS.Chest],
     ["Legs", ARMOR_SLOTS.Legs],
@@ -141,16 +187,49 @@ export function autoEquipAndUpgrade(entity) {
         container.setItem(bestIdx, undefined);
       }
 
-      // Return previously equipped item (with original enchants/durability!) back to inventory
       if (currentSnap) {
-        const oldStack = deserializeItemStack(currentSnap);
-        const leftover = container.addItem(oldStack);
-        if (leftover) {
-          entity.dimension.spawnItem(leftover, entity.location);
-        }
+        returnSnapshotToInventory(entity, container, currentSnap);
       }
 
       setEquippedSnapshot(entity, slotKey, bestSnap);
+    }
+  }
+
+  // Sync ranged vs melee AI behavior cleanly
+  const finalMain = getEquippedSnapshot(entity, "Mainhand");
+  const shouldBeRanged = role === "archer" && arrowCount > 0 && finalMain?.typeId === "minecraft:bow";
+  const wasRanged = Boolean(entity.getDynamicProperty("ai_ranged_active"));
+  if (shouldBeRanged !== wasRanged) {
+    entity.setDynamicProperty("ai_ranged_active", shouldBeRanged);
+    entity.triggerEvent(shouldBeRanged ? "ai_army:enable_ranged" : "ai_army:disable_ranged");
+  }
+}
+
+/**
+ * Consume 1 real arrow from Archer's inventory (unless Bow has Infinity) + apply Bow durability.
+ */
+export function consumeArcherShot(entity) {
+  const bowSnap = getEquippedSnapshot(entity, "Mainhand");
+  if (!bowSnap || bowSnap.typeId !== "minecraft:bow") return;
+
+  damageEquippedSlot(entity, "Mainhand", 1);
+
+  const hasInfinity = (bowSnap.enchantments ?? []).some((e) => e.id === "infinity");
+  if (hasInfinity) return;
+
+  const container = entity.getComponent(EntityComponentTypes.Inventory)?.container;
+  if (!container) return;
+
+  for (let i = 0; i < container.size; i++) {
+    const it = container.getItem(i);
+    if (it && it.typeId === "minecraft:arrow") {
+      if (it.amount > 1) {
+        it.amount -= 1;
+        container.setItem(i, it);
+      } else {
+        container.setItem(i, undefined);
+      }
+      return;
     }
   }
 }

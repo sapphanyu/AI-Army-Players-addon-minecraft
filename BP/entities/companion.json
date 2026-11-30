@@ -60,21 +60,11 @@
         },
         "minecraft:behavior.hurt_by_target": {
           "priority": 3
-        },
-        "minecraft:behavior.melee_attack": {
-          "priority": 2,
-          "speed_multiplier": 1.2,
-          "track_target": true
         }
       },
       "ai_army:mode_stay": {
         "minecraft:behavior.hurt_by_target": {
           "priority": 2
-        },
-        "minecraft:behavior.melee_attack": {
-          "priority": 2,
-          "speed_multiplier": 1.0,
-          "track_target": false
         },
         "minecraft:behavior.look_at_player": {
           "priority": 6,
@@ -89,10 +79,20 @@
           "entity_types": [
             {
               "filters": {
-                "any_of": [
-                  { "test": "is_family", "subject": "other", "value": "monster" },
-                  { "test": "is_family", "subject": "other", "value": "undead" },
-                  { "test": "is_family", "subject": "other", "value": "illager" }
+                "all_of": [
+                  {
+                    "any_of": [
+                      { "test": "is_family", "subject": "other", "value": "monster" },
+                      { "test": "is_family", "subject": "other", "value": "undead" },
+                      { "test": "is_family", "subject": "other", "value": "illager" }
+                    ]
+                  },
+                  { "test": "is_family", "subject": "other", "operator": "!=", "value": "enderman" },
+                  { "test": "is_family", "subject": "other", "operator": "!=", "value": "zombie_pigman" },
+                  { "test": "is_family", "subject": "other", "operator": "!=", "value": "villager" },
+                  { "test": "is_family", "subject": "other", "operator": "!=", "value": "irongolem" },
+                  { "test": "is_family", "subject": "other", "operator": "!=", "value": "ai_player" },
+                  { "test": "is_family", "subject": "other", "operator": "!=", "value": "player" }
                 ]
               },
               "max_dist": 16
@@ -105,14 +105,29 @@
         "minecraft:behavior.hurt_by_target": {
           "priority": 2
         },
+        "minecraft:behavior.random_stroll": {
+          "priority": 6,
+          "speed_multiplier": 0.75
+        }
+      },
+      "ai_army:combat_melee": {
         "minecraft:behavior.melee_attack": {
           "priority": 2,
           "speed_multiplier": 1.2,
           "track_target": true
+        }
+      },
+      "ai_army:combat_ranged": {
+        "minecraft:shooter": {
+          "def": "minecraft:arrow"
         },
-        "minecraft:behavior.random_stroll": {
-          "priority": 6,
-          "speed_multiplier": 0.75
+        "minecraft:behavior.ranged_attack": {
+          "priority": 2,
+          "attack_interval_min": 1.1,
+          "attack_interval_max": 2.0,
+          "attack_radius": 16.0,
+          "charge_charged_trigger": 0.0,
+          "charge_shoot_trigger": 1.0
         }
       },
       "ai_army:speed_normal": {
@@ -214,8 +229,16 @@
           "component_groups": ["ai_army:wild"]
         },
         "add": {
-          "component_groups": ["ai_army:recruited", "ai_army:mode_follow", "ai_army:speed_normal"]
+          "component_groups": ["ai_army:recruited", "ai_army:mode_follow", "ai_army:combat_melee", "ai_army:speed_normal"]
         }
+      },
+      "ai_army:enable_ranged": {
+        "remove": { "component_groups": ["ai_army:combat_melee"] },
+        "add": { "component_groups": ["ai_army:combat_ranged"] }
+      },
+      "ai_army:disable_ranged": {
+        "remove": { "component_groups": ["ai_army:combat_ranged"] },
+        "add": { "component_groups": ["ai_army:combat_melee"] }
       },
       "ai_army:set_mode_follow": {
         "remove": {
