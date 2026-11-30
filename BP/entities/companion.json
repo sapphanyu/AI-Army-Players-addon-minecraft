@@ -176,6 +176,7 @@
         "can_open_doors": true,
         "can_pass_doors": true,
         "avoid_damage_blocks": true,
+        "avoid_portals": true,
         "can_sink": false
       },
       "minecraft:movement.basic": {},

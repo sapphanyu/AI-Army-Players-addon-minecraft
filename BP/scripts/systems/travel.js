@@ -23,6 +23,61 @@ export function getGuardPost(entity) {
   }
 }
 
+function isPortalBlock(dim, loc) {
+  try {
+    const b = dim.getBlock({
+      x: Math.floor(loc.x),
+      y: Math.floor(loc.y),
+      z: Math.floor(loc.z)
+    });
+    return Boolean(b && (b.typeId === "minecraft:portal" || b.typeId === "minecraft:end_portal"));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Find a safe non-portal, non-wall, solid-ground landing spot near `origin`.
+ * Falls back to `origin` if surrounded by walls.
+ */
+export function findSafeLanding(dim, origin, seedIndex = 0) {
+  const bx = Math.floor(origin.x);
+  const by = Math.floor(origin.y);
+  const bz = Math.floor(origin.z);
+
+  const offsets = [
+    [2, 0], [-2, 0], [0, 2], [0, -2],
+    [2, 2], [-2, 2], [2, -2], [-2, -2],
+    [1, 0], [-1, 0], [0, 1], [0, -1],
+    [3, 0], [-3, 0], [0, 3], [0, -3]
+  ];
+
+  for (let n = 0; n < offsets.length; n++) {
+    const [dx, dz] = offsets[(n + seedIndex) % offsets.length];
+    for (let dy = 0; dy <= 2; dy++) {
+      const ty = by + (dy === 2 ? -1 : dy);
+      try {
+        const feet = dim.getBlock({ x: bx + dx, y: ty, z: bz + dz });
+        const head = dim.getBlock({ x: bx + dx, y: ty + 1, z: bz + dz });
+        const ground = dim.getBlock({ x: bx + dx, y: ty - 1, z: bz + dz });
+        if (
+          feet && feet.isAir &&
+          head && head.isAir &&
+          ground && !ground.isAir && !ground.isLiquid &&
+          !ground.typeId.includes("fire") &&
+          !ground.typeId.includes("lava") &&
+          ground.typeId !== "minecraft:portal" &&
+          ground.typeId !== "minecraft:magma"
+        ) {
+          return { x: bx + dx + 0.5, y: ty, z: bz + dz + 0.5 };
+        }
+      } catch { /* unloaded */ }
+    }
+  }
+
+  return { x: origin.x, y: origin.y + 0.2, z: origin.z };
+}
+
 function tickGuardPost(entity) {
   if (entity.getDynamicProperty("ai_mode") !== "guard") return;
   if (entity.getDynamicProperty("ai_locked")) return;
@@ -35,15 +90,14 @@ function tickGuardPost(entity) {
   const distSq = dx * dx + dz * dz;
 
   if (distSq > 784) {
-    // Strayed > 28 blocks: return directly to Guard Post
     try {
-      entity.teleport({ x: post.x + 0.5, y: post.y, z: post.z + 0.5 });
+      const safe = findSafeLanding(entity.dimension, { x: post.x + 0.5, y: post.y, z: post.z + 0.5 });
+      entity.teleport(safe);
     } catch { /* ignore */ }
     return;
   }
 
   if (distSq > 196) {
-    // > 14 blocks away: walk back if no immediate threat within 6 blocks
     try {
       const threats = entity.dimension.getEntities({
         families: ["monster"],
@@ -111,7 +165,7 @@ function tickBoatRiding(entity) {
 
   const dx = owner.location.x - entity.location.x;
   const dz = owner.location.z - entity.location.z;
-  if (dx * dx + dz * dz > 576) return; // within 24 blocks
+  if (dx * dx + dz * dz > 576) return;
 
   const ownerRiding = Boolean(owner.getComponent("minecraft:riding"));
   const aiRiding = Boolean(entity.getComponent("minecraft:riding"));
@@ -132,44 +186,58 @@ function tickBoatRiding(entity) {
 }
 
 /**
- * Tick all Phase 2 travel & positioning systems for a companion.
+ * Safely warp a single companion to its Owner's current dimension & safe non-portal spot.
+ */
+export function warpCompanionToOwner(entity, owner, seedIndex = 0) {
+  if (!entity || !entity.isValid() || !owner || !owner.isValid()) return false;
+
+  const now = Date.now();
+  const lastWarp = entity.getDynamicProperty("ai_last_dim_warp") ?? 0;
+  if (now - lastWarp < 2000) return false; // 2s cooldown prevents portal ping-pong
+
+  const safeLoc = findSafeLanding(owner.dimension, owner.location, seedIndex);
+  if (isPortalBlock(owner.dimension, safeLoc)) return false; // retry once Owner steps out of sealed portal
+
+  try {
+    entity.teleport(safeLoc, { dimension: owner.dimension });
+    entity.setDynamicProperty("ai_last_dim_warp", now);
+    syncCompanionRoster(entity);
+    speak(entity, "dimTravel", true);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Tick all Phase 2 travel & positioning systems, including self-healing cross-dimension sync.
  */
 export function tickTravel(entity) {
+  // Self-healing cross-dimension sync: if Follow companion is in a different dimension from Owner, warp safely once Owner leaves portal
+  if (entity.getDynamicProperty("ai_mode") === "follow") {
+    const ownerId = entity.getDynamicProperty("ai_owner");
+    const owner = ownerId ? world.getAllPlayers().find((p) => p.id === ownerId) : undefined;
+    if (owner && owner.dimension.id !== entity.dimension.id) {
+      if (warpCompanionToOwner(entity, owner, 0)) return;
+    }
+  }
+
   tickHazardEscape(entity);
   tickGuardPost(entity);
   tickBoatRiding(entity);
 }
 
 /**
- * Cross-Dimension Teleport (Nether / End) for companions in Follow mode when Owner changes dimension.
+ * Immediately capture Follow companions in `fromDim` BEFORE its chunks unload,
+ * then teleport them cleanly to the Owner's live dimension/position (never a stale portal target).
  */
-export function handleOwnerDimensionChange(owner, fromDim, toDim, toLoc) {
-  if (!owner || !fromDim || !toDim || fromDim.id === toDim.id) return;
-
-  let companions = [];
+export function captureFollowCompanions(owner, fromDim) {
+  if (!owner || !fromDim) return [];
   try {
-    companions = fromDim.getEntities({ type: "ai_army:companion" });
+    return fromDim
+      .getEntities({ type: "ai_army:companion" })
+      .filter((e) => e.getDynamicProperty("ai_owner") === owner.id && e.getDynamicProperty("ai_mode") === "follow");
   } catch {
-    return;
-  }
-
-  let idx = 0;
-  for (const entity of companions) {
-    if (entity.getDynamicProperty("ai_owner") !== owner.id) continue;
-    if (entity.getDynamicProperty("ai_mode") !== "follow") continue;
-
-    const angle = (idx * Math.PI * 2) / 6;
-    const targetLoc = {
-      x: toLoc.x + Math.cos(angle) * 2.0,
-      y: toLoc.y + 0.5,
-      z: toLoc.z + Math.sin(angle) * 2.0
-    };
-    idx++;
-
-    try {
-      entity.teleport(targetLoc, { dimension: toDim });
-      syncCompanionRoster(entity);
-      speak(entity, "dimTravel", true);
-    } catch { /* ignore if teleport blocked */ }
+    return [];
   }
 }

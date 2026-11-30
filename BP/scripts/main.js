@@ -10,7 +10,7 @@ import {
 import { initSurvivalStats, tickSurvival } from "./systems/survival.js";
 import { consumeArcherShot, damageEquippedSlot, dropAllEquippedGear, getSharpnessBonus } from "./systems/gear.js";
 import { tickCombat, tryShieldBlock, tryTotemSave } from "./systems/combat.js";
-import { handleOwnerDimensionChange, tickTravel } from "./systems/travel.js";
+import { captureFollowCompanions, tickTravel, warpCompanionToOwner } from "./systems/travel.js";
 import { adjustFriendship, speak } from "./systems/social.js";
 import { countPartySize, ensureCompanionId, removeFromRoster, syncCompanionRoster } from "./systems/registry.js";
 import { openCompanionMenu } from "./ui/companion_menu.js";
@@ -188,12 +188,37 @@ function onArcherArrowHit(ev) {
 world.afterEvents.projectileHitEntity.subscribe(onArcherArrowHit);
 world.afterEvents.projectileHitBlock.subscribe(onArcherArrowHit);
 
-// 3c. Cross-Dimension Travel (Follow mode companions warp with Owner to Nether/End)
+// 3c. Cross-Dimension Travel: capture Follow companions immediately (before fromDim unloads!)
+// then warp safely to Owner's live dimension/spot (retries briefly while Owner stands in portal).
 world.afterEvents.playerDimensionChange.subscribe((ev) => {
-  const { player, fromDimension, toDimension, toLocation } = ev;
-  system.runTimeout(() => {
-    handleOwnerDimensionChange(player, fromDimension, toDimension, toLocation);
-  }, 10);
+  const { player, fromDimension } = ev;
+  const captured = captureFollowCompanions(player, fromDimension);
+  if (captured.length === 0) return;
+
+  let attempts = 0;
+  const tryWarp = () => {
+    attempts++;
+    const liveOwner = world.getAllPlayers().find((p) => p.id === player.id);
+    if (!liveOwner) return;
+
+    const remaining = [];
+    for (let i = 0; i < captured.length; i++) {
+      const comp = captured[i];
+      if (!comp || !comp.isValid()) continue;
+      if (comp.dimension.id === liveOwner.dimension.id) continue;
+      if (!warpCompanionToOwner(comp, liveOwner, i)) {
+        remaining.push(comp);
+      }
+    }
+
+    if (remaining.length > 0 && attempts < 12) {
+      captured.length = 0;
+      captured.push(...remaining);
+      system.runTimeout(tryWarp, 15);
+    }
+  };
+
+  system.runTimeout(tryWarp, 2);
 });
 
 // 4. Permadeath: Drop 100% reconstructed Gear Snapshots & remove from Roster
