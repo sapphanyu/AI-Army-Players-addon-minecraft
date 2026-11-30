@@ -1,0 +1,9 @@
+{
+  "resource_pack_name": "AI Army Players",
+  "texture_name": "atlas.items",
+  "texture_data": {
+    "ai_army:companion_horn": {
+      "textures": "textures/items/companion_horn"
+    }
+  }
+}

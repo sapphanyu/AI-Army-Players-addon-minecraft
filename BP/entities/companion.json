@@ -1,0 +1,286 @@
+{
+  "format_version": "1.21.0",
+  "minecraft:entity": {
+    "description": {
+      "identifier": "ai_army:companion",
+      "is_spawnable": true,
+      "is_summonable": true,
+      "is_experimental": false
+    },
+    "component_groups": {
+      "ai_army:wild": {
+        "minecraft:behavior.random_stroll": {
+          "priority": 6,
+          "speed_multiplier": 0.8
+        },
+        "minecraft:behavior.look_at_player": {
+          "priority": 7,
+          "look_distance": 8.0
+        }
+      },
+      "ai_army:recruited": {
+        "minecraft:is_tamed": {},
+        "minecraft:inventory": {
+          "inventory_size": 27,
+          "container_type": "inventory",
+          "can_be_siphoned_from": false,
+          "private": false,
+          "restrict_to_owner": false
+        },
+        "minecraft:shareables": {
+          "all_items": true
+        },
+        "minecraft:behavior.pickup_items": {
+          "priority": 1,
+          "max_dist": 10.0,
+          "goal_radius": 1.5,
+          "speed_multiplier": 1.15,
+          "pickup_based_on_chance": false,
+          "can_pickup_any_item": true
+        },
+        "minecraft:behavior.open_door": {
+          "priority": 5,
+          "close_door_after": true
+        }
+      },
+      "ai_army:mode_follow": {
+        "minecraft:behavior.follow_owner": {
+          "priority": 3,
+          "speed_multiplier": 1.15,
+          "start_distance": 4,
+          "stop_distance": 2.5,
+          "can_teleport": true,
+          "max_distance": 32
+        },
+        "minecraft:behavior.owner_hurt_by_target": {
+          "priority": 1
+        },
+        "minecraft:behavior.owner_hurt_target": {
+          "priority": 2
+        },
+        "minecraft:behavior.hurt_by_target": {
+          "priority": 3
+        },
+        "minecraft:behavior.melee_attack": {
+          "priority": 2,
+          "speed_multiplier": 1.2,
+          "track_target": true
+        }
+      },
+      "ai_army:mode_stay": {
+        "minecraft:behavior.hurt_by_target": {
+          "priority": 2
+        },
+        "minecraft:behavior.melee_attack": {
+          "priority": 2,
+          "speed_multiplier": 1.0,
+          "track_target": false
+        },
+        "minecraft:behavior.look_at_player": {
+          "priority": 6,
+          "look_distance": 8.0
+        }
+      },
+      "ai_army:mode_guard": {
+        "minecraft:behavior.nearest_attackable_target": {
+          "priority": 1,
+          "must_see": true,
+          "reselect_targets": true,
+          "entity_types": [
+            {
+              "filters": {
+                "any_of": [
+                  { "test": "is_family", "subject": "other", "value": "monster" },
+                  { "test": "is_family", "subject": "other", "value": "undead" },
+                  { "test": "is_family", "subject": "other", "value": "illager" }
+                ]
+              },
+              "max_dist": 16
+            }
+          ]
+        },
+        "minecraft:behavior.owner_hurt_by_target": {
+          "priority": 1
+        },
+        "minecraft:behavior.hurt_by_target": {
+          "priority": 2
+        },
+        "minecraft:behavior.melee_attack": {
+          "priority": 2,
+          "speed_multiplier": 1.2,
+          "track_target": true
+        },
+        "minecraft:behavior.random_stroll": {
+          "priority": 6,
+          "speed_multiplier": 0.75
+        }
+      },
+      "ai_army:speed_normal": {
+        "minecraft:movement": {
+          "value": 0.3
+        }
+      },
+      "ai_army:speed_eating": {
+        "minecraft:movement": {
+          "value": 0.13
+        }
+      },
+      "ai_army:speed_locked": {
+        "minecraft:movement": {
+          "value": 0.0
+        }
+      },
+      "ai_army:variant_0": { "minecraft:variant": { "value": 0 } },
+      "ai_army:variant_1": { "minecraft:variant": { "value": 1 } },
+      "ai_army:variant_2": { "minecraft:variant": { "value": 2 } },
+      "ai_army:variant_3": { "minecraft:variant": { "value": 3 } },
+      "ai_army:variant_4": { "minecraft:variant": { "value": 4 } },
+      "ai_army:variant_5": { "minecraft:variant": { "value": 5 } }
+    },
+    "components": {
+      "minecraft:type_family": {
+        "family": ["ai_player", "player_like", "mob"]
+      },
+      "minecraft:tameable": {
+        "probability": 1.0
+      },
+      "minecraft:health": {
+        "value": 20,
+        "max": 20
+      },
+      "minecraft:collision_box": {
+        "width": 0.6,
+        "height": 1.8
+      },
+      "minecraft:movement": {
+        "value": 0.3
+      },
+      "minecraft:navigation.walk": {
+        "can_path_over_water": true,
+        "avoid_water": false,
+        "can_open_doors": true,
+        "can_pass_doors": true,
+        "avoid_damage_blocks": true,
+        "can_sink": false
+      },
+      "minecraft:movement.basic": {},
+      "minecraft:jump.static": {},
+      "minecraft:can_climb": {},
+      "minecraft:behavior.float": {
+        "priority": 0
+      },
+      "minecraft:breathable": {
+        "total_supply": 15,
+        "suffocate_time": 0,
+        "inhale_time": 1,
+        "generates_bubbles": true,
+        "breathes_air": true,
+        "breathes_water": false
+      },
+      "minecraft:equip_item": {},
+      "minecraft:attack": {
+        "damage": 1
+      },
+      "minecraft:physics": {},
+      "minecraft:pushable": {
+        "is_pushable": true,
+        "is_pushable_by_piston": true
+      },
+      "minecraft:nameable": {
+        "always_show": true,
+        "allow_name_tag_renaming": true
+      },
+      "minecraft:persistent": {},
+      "minecraft:damage_sensor": {
+        "triggers": [
+          {
+            "cause": "fall",
+            "deals_damage": true
+          }
+        ]
+      },
+      "minecraft:behavior.random_look_around": {
+        "priority": 8
+      }
+    },
+    "events": {
+      "minecraft:entity_spawned": {
+        "add": {
+          "component_groups": ["ai_army:wild", "ai_army:speed_normal", "ai_army:variant_0"]
+        }
+      },
+      "ai_army:recruit": {
+        "remove": {
+          "component_groups": ["ai_army:wild"]
+        },
+        "add": {
+          "component_groups": ["ai_army:recruited", "ai_army:mode_follow", "ai_army:speed_normal"]
+        }
+      },
+      "ai_army:set_mode_follow": {
+        "remove": {
+          "component_groups": ["ai_army:mode_stay", "ai_army:mode_guard"]
+        },
+        "add": {
+          "component_groups": ["ai_army:mode_follow"]
+        }
+      },
+      "ai_army:set_mode_stay": {
+        "remove": {
+          "component_groups": ["ai_army:mode_follow", "ai_army:mode_guard"]
+        },
+        "add": {
+          "component_groups": ["ai_army:mode_stay"]
+        }
+      },
+      "ai_army:set_mode_guard": {
+        "remove": {
+          "component_groups": ["ai_army:mode_follow", "ai_army:mode_stay"]
+        },
+        "add": {
+          "component_groups": ["ai_army:mode_guard"]
+        }
+      },
+      "ai_army:lock_movement": {
+        "remove": { "component_groups": ["ai_army:speed_normal", "ai_army:speed_eating"] },
+        "add": { "component_groups": ["ai_army:speed_locked"] }
+      },
+      "ai_army:unlock_movement": {
+        "remove": { "component_groups": ["ai_army:speed_locked", "ai_army:speed_eating"] },
+        "add": { "component_groups": ["ai_army:speed_normal"] }
+      },
+      "ai_army:start_eating": {
+        "remove": { "component_groups": ["ai_army:speed_normal"] },
+        "add": { "component_groups": ["ai_army:speed_eating"] }
+      },
+      "ai_army:stop_eating": {
+        "remove": { "component_groups": ["ai_army:speed_eating"] },
+        "add": { "component_groups": ["ai_army:speed_normal"] }
+      },
+      "ai_army:set_variant_0": {
+        "remove": { "component_groups": ["ai_army:variant_1", "ai_army:variant_2", "ai_army:variant_3", "ai_army:variant_4", "ai_army:variant_5"] },
+        "add": { "component_groups": ["ai_army:variant_0"] }
+      },
+      "ai_army:set_variant_1": {
+        "remove": { "component_groups": ["ai_army:variant_0", "ai_army:variant_2", "ai_army:variant_3", "ai_army:variant_4", "ai_army:variant_5"] },
+        "add": { "component_groups": ["ai_army:variant_1"] }
+      },
+      "ai_army:set_variant_2": {
+        "remove": { "component_groups": ["ai_army:variant_0", "ai_army:variant_1", "ai_army:variant_3", "ai_army:variant_4", "ai_army:variant_5"] },
+        "add": { "component_groups": ["ai_army:variant_2"] }
+      },
+      "ai_army:set_variant_3": {
+        "remove": { "component_groups": ["ai_army:variant_0", "ai_army:variant_1", "ai_army:variant_2", "ai_army:variant_4", "ai_army:variant_5"] },
+        "add": { "component_groups": ["ai_army:variant_3"] }
+      },
+      "ai_army:set_variant_4": {
+        "remove": { "component_groups": ["ai_army:variant_0", "ai_army:variant_1", "ai_army:variant_2", "ai_army:variant_3", "ai_army:variant_5"] },
+        "add": { "component_groups": ["ai_army:variant_4"] }
+      },
+      "ai_army:set_variant_5": {
+        "remove": { "component_groups": ["ai_army:variant_0", "ai_army:variant_1", "ai_army:variant_2", "ai_army:variant_3", "ai_army:variant_4"] },
+        "add": { "component_groups": ["ai_army:variant_5"] }
+      }
+    }
+  }
+}
