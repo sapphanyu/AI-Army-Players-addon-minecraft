@@ -1,0 +1,3 @@
+# Use Custom Entity with Script API instead of SimulatedPlayer
+
+We chose a custom Bedrock entity (`ai_army:companion`) driven by Stable Script APIs (`@minecraft/server`, `@minecraft/server-ui`) rather than `SimulatedPlayer` from `@minecraft/server-gametest`. `SimulatedPlayer` offers native player hunger, crafting, and inventory, but requires enabling Experimental/Beta APIs and lacks clean custom entity skin/model/UI integration for standard Survival worlds. This forces us to explicitly simulate Hunger, Java-style Saturation Regeneration, Enchantment/Durability preservation, and crafting logic in Script API.
