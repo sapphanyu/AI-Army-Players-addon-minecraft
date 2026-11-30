@@ -1,27 +1,19 @@
 import { EntityComponentTypes, system } from "@minecraft/server";
 import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
-import { LABELS, PERSONALITIES, ROLES, SKIN_COUNT } from "../config.js";
-import { EQUIP_SLOT_MAP, getEquippedSnapshot, takeEquippedGearToPlayer } from "../systems/gear.js";
-import { addFriendship, speak } from "../systems/social.js";
+import { EQUIP_SLOT_MAP, LABELS, PERSONALITIES, ROLES, SKIN_COUNT } from "../config.js";
+import { getEquippedSnapshot, unequipSlotToPlayer } from "../systems/gear.js";
+import { adjustFriendship, speak } from "../systems/social.js";
 
 function getLang(entity) {
   return entity.getDynamicProperty("ai_lang") ?? "th";
 }
 
-export function lockForInteraction(entity, durationMs = 15000) {
-  entity.setDynamicProperty("ai_locked", true);
-  entity.setDynamicProperty("ai_lock_until", Date.now() + durationMs);
+function setInteractionLock(entity, locked) {
   try {
-    entity.triggerEvent("ai_army:lock_movement");
-  } catch { /* ignore */ }
-}
-
-export function unlockInteraction(entity) {
-  entity.setDynamicProperty("ai_locked", false);
-  entity.setDynamicProperty("ai_lock_until", 0);
-  try {
-    entity.triggerEvent("ai_army:unlock_movement");
-  } catch { /* ignore */ }
+    entity.setDynamicProperty("ai_locked", locked);
+    entity.setDynamicProperty("ai_lock_until", 0);
+    entity.triggerEvent(locked ? "ai_army:lock_movement" : "ai_army:unlock_movement");
+  } catch { /* entity may have died/unloaded */ }
 }
 
 function buildStatusBody(entity) {
@@ -32,30 +24,31 @@ function buildStatusBody(entity) {
   const mode = entity.getDynamicProperty("ai_mode") ?? "follow";
   const role = entity.getDynamicProperty("ai_role") ?? "vanguard";
   const personality = entity.getDynamicProperty("ai_personality") ?? "cheerful";
-  const mood = entity.getDynamicProperty("ai_mood") ?? "neutral";
   const friendship = entity.getDynamicProperty("ai_friendship") ?? 15;
+  const mood = entity.getDynamicProperty("ai_mood") ?? "neutral";
+  const chatOn = entity.getDynamicProperty("ai_chat_enabled") !== false;
 
   if (lang === "th") {
     return (
       `§c❤ เลือด: §f${hp}/20   §6🍖 ความหิว: §f${hunger}/20 §7(Sat: ${sat})\n` +
       `§e⚡ โหมด: §f${LABELS.th.mode[mode] ?? mode}   §b🛡 บทบาท: §f${LABELS.th.role[role] ?? role}\n` +
-      `§d💬 บุคลิก: §f${LABELS.th.personality[personality] ?? personality} (${LABELS.th.mood[mood] ?? mood})\n` +
-      `§a🤝 ความสนิท: §f${friendship}/100\n\n` +
+      `§d💬 บุคลิก: §f${LABELS.th.personality[personality] ?? personality}   §a🤝 ความสนิท: §f${friendship}/100 (${LABELS.th.mood[mood]})\n` +
+      `§7🔊 แชทอัตโนมัติ: ${chatOn ? "§aเปิด" : "§cปิด"}\n\n` +
       `§7(เคล็ดลับ: ย่อตัว + คลิกขวา เพื่อเปิดกระเป๋า 27 ช่อง)`
     );
   }
   return (
     `§c❤ HP: §f${hp}/20   §6🍖 Hunger: §f${hunger}/20 §7(Sat: ${sat})\n` +
     `§e⚡ Mode: §f${LABELS.en.mode[mode] ?? mode}   §b🛡 Role: §f${LABELS.en.role[role] ?? role}\n` +
-    `§d💬 Personality: §f${LABELS.en.personality[personality] ?? personality} (${LABELS.en.mood[mood] ?? mood})\n` +
-    `§a🤝 Trust: §f${friendship}/100\n\n` +
+    `§d💬 Personality: §f${LABELS.en.personality[personality] ?? personality}   §a🤝 Trust: §f${friendship}/100 (${LABELS.en.mood[mood]})\n` +
+    `§7🔊 Auto-Chat: ${chatOn ? "§aON" : "§cOFF"}\n\n` +
     `§7(Tip: Sneak + Interact to open 27-slot inventory)`
   );
 }
 
 export function openCompanionMenu(player, entity) {
   system.run(async () => {
-    lockForInteraction(entity, 30000);
+    setInteractionLock(entity, true);
     try {
       const lang = getLang(entity);
       const form = new ActionFormData()
@@ -64,16 +57,16 @@ export function openCompanionMenu(player, entity) {
 
       if (lang === "th") {
         form
-          .button("📋 สั่งงาน (เดินตาม / ยืนรอ / เฝ้ายาม)")
+          .button("📋 สั่งงาน (Follow / Stay / Guard)")
           .button("🛡 ขออุปกรณ์ที่สวมใส่อยู่คืน")
           .button("💬 คุยเล่น (เพิ่มความสนิท)")
-          .button("⚙ ตั้งค่า (ชื่อ / สกิน / บทบาท / ภาษา)");
+          .button("⚙ ตั้งค่า (ชื่อ / สกิน / บทบาท / แชท / ภาษา)");
       } else {
         form
           .button("📋 Commands (Follow / Stay / Guard)")
           .button("🛡 Request Equipped Gear")
           .button("💬 Chat (Boost Trust)")
-          .button("⚙ Settings (Name / Skin / Role / Lang)");
+          .button("⚙ Settings (Name / Skin / Role / Chat / Lang)");
       }
 
       const res = await form.show(player);
@@ -85,12 +78,12 @@ export function openCompanionMenu(player, entity) {
         await openRequestGearMenu(player, entity);
       } else if (res.selection === 2) {
         speak(entity, "chat", true);
-        addFriendship(entity, 2);
+        adjustFriendship(entity, 2);
       } else if (res.selection === 3) {
         await openSettingsMenu(player, entity);
       }
     } finally {
-      unlockInteraction(entity);
+      setInteractionLock(entity, false);
     }
   });
 }
@@ -98,8 +91,8 @@ export function openCompanionMenu(player, entity) {
 async function openCommandMenu(player, entity) {
   const lang = getLang(entity);
   const form = new ActionFormData()
-    .title(lang === "th" ? "สั่งงาน Companion" : "Companion Commands")
-    .body(lang === "th" ? "เลือกโหมดที่ต้องการ:" : "Choose a behavior mode:")
+    .title(lang === "th" ? "สั่งงาน AI" : "AI Commands")
+    .body(lang === "th" ? "เลือกโหมดการทำงานที่ต้องการ:" : "Choose a behavior mode:")
     .button(lang === "th" ? "🚶 เดินตาม (Follow)" : "🚶 Follow")
     .button(lang === "th" ? "🛑 ยืนรอตรงนี้ (Stay)" : "🛑 Stay")
     .button(lang === "th" ? "⚔ เฝ้ายาม & ล่ามอน (Guard)" : "⚔ Guard");
@@ -118,6 +111,10 @@ async function openCommandMenu(player, entity) {
   );
 }
 
+/**
+ * Request Equipped Gear ONLY (27-slot inventory is handled directly via Sneak+Interact).
+ * Shows Enchantments & remaining Durability from Gear Snapshot and returns exact ItemStack.
+ */
 async function openRequestGearMenu(player, entity) {
   const lang = getLang(entity);
   const equipped = [];
@@ -140,25 +137,32 @@ async function openRequestGearMenu(player, entity) {
 
   const form = new ActionFormData()
     .title(lang === "th" ? "ขออุปกรณ์ที่สวมใส่อยู่คืน" : "Request Equipped Gear")
-    .body(lang === "th" ? "เลือกอุปกรณ์ที่ต้องการรับคืน (คง Enchant & Durability เดิม):" : "Select gear to take back:");
+    .body(
+      lang === "th"
+        ? "เลือกอุปกรณ์ที่ต้องการรับคืน (คงค่า Enchant และ Durability เดิม 100%):"
+        : "Select equipped gear to take back (preserves Enchantments & Durability):"
+    );
 
   for (const { slotKey, snap } of equipped) {
-    const shortName = snap.typeId.replace("minecraft:", "");
-    const enchTag = snap.enchantments?.length ? ` §d★${snap.enchantments.length}` : "";
-    const durTag = snap.maxDurability ? ` §7(${snap.maxDurability - snap.damage}/${snap.maxDurability})` : "";
-    form.button(`${shortName} [${slotKey}]${enchTag}${durTag}`);
+    const baseName = snap.nameTag || snap.typeId.replace("minecraft:", "");
+    const durText =
+      snap.maxDurability > 0 ? ` (${snap.maxDurability - snap.damage}/${snap.maxDurability})` : "";
+    const enchText =
+      snap.enchantments && snap.enchantments.length > 0 ? ` §d★${snap.enchantments.length}` : "";
+    form.button(`${baseName} [${slotKey}]${durText}${enchText}`);
   }
 
   const res = await form.show(player);
   if (res.canceled) return;
 
   const chosen = equipped[res.selection];
-  const result = takeEquippedGearToPlayer(entity, chosen.slotKey, player);
+  const result = unequipSlotToPlayer(entity, chosen.slotKey, player);
   if (result.ok) {
+    const display = chosen.snap.nameTag || chosen.snap.typeId.replace("minecraft:", "");
     player.sendMessage(
       lang === "th"
-        ? `§aรับ ${chosen.snap.typeId.replace("minecraft:", "")} [${chosen.slotKey}] จาก ${entity.nameTag} แล้ว`
-        : `§aReceived ${chosen.snap.typeId.replace("minecraft:", "")} [${chosen.slotKey}] from ${entity.nameTag}`
+        ? `§aรับ ${display} [${chosen.slotKey}] คืนจาก ${entity.nameTag} แล้ว`
+        : `§aReceived ${display} [${chosen.slotKey}] from ${entity.nameTag}`
     );
   } else if (result.reason === "full") {
     player.sendMessage(lang === "th" ? "§cกระเป๋าของคุณเต็มแล้ว!" : "§cYour inventory is full!");
@@ -171,15 +175,15 @@ async function openSettingsMenu(player, entity) {
   const currentVariant = entity.getDynamicProperty("ai_variant") ?? 0;
   const currentRole = entity.getDynamicProperty("ai_role") ?? "vanguard";
   const currentPers = entity.getDynamicProperty("ai_personality") ?? "cheerful";
-  const chatEnabled = entity.getDynamicProperty("ai_chat_enabled") ?? true;
+  const chatEnabled = entity.getDynamicProperty("ai_chat_enabled") !== false;
 
   const roleIdx = Math.max(0, ROLES.indexOf(currentRole));
   const persIdx = Math.max(0, PERSONALITIES.indexOf(currentPers));
   const langIdx = lang === "th" ? 0 : 1;
 
   const form = new ModalFormData()
-    .title(lang === "th" ? "ตั้งค่า Companion" : "Companion Settings")
-    .textField(lang === "th" ? "ชื่อ Companion" : "Name", currentName, currentName)
+    .title(lang === "th" ? "ตั้งค่า AI" : "AI Settings")
+    .textField(lang === "th" ? "ชื่อ AI" : "Name", currentName, currentName)
     .slider(lang === "th" ? "สกิน (0-5)" : "Skin (0-5)", 0, SKIN_COUNT - 1, 1, currentVariant)
     .dropdown(
       lang === "th" ? "บทบาท (Role)" : "Role",
@@ -187,17 +191,17 @@ async function openSettingsMenu(player, entity) {
       roleIdx
     )
     .dropdown(
-      lang === "th" ? "บุคลิก (Personality)" : "Personality",
+      lang === "th" ? "บุคลิก" : "Personality",
       PERSONALITIES.map((p) => LABELS[lang].personality[p]),
       persIdx
     )
     .dropdown("Language / ภาษา", ["ไทย (TH)", "English (EN)"], langIdx)
-    .toggle(lang === "th" ? "พูดคุยอัตโนมัติในแชท" : "Auto Chat Messages", chatEnabled);
+    .toggle(lang === "th" ? "เปิดแชทอัตโนมัติ (Auto-Chat)" : "Auto-Chat", chatEnabled);
 
   const res = await form.show(player);
   if (res.canceled) return;
 
-  const [newName, newSkin, newRoleIdx, newPersIdx, newLangIdx, newChat] = res.formValues;
+  const [newName, newSkin, newRoleIdx, newPersIdx, newLangIdx, newChatOn] = res.formValues;
   if (typeof newName === "string" && newName.trim().length > 0) {
     entity.nameTag = newName.trim().slice(0, 24);
   }
@@ -206,5 +210,5 @@ async function openSettingsMenu(player, entity) {
   entity.setDynamicProperty("ai_role", ROLES[newRoleIdx]);
   entity.setDynamicProperty("ai_personality", PERSONALITIES[newPersIdx]);
   entity.setDynamicProperty("ai_lang", newLangIdx === 0 ? "th" : "en");
-  entity.setDynamicProperty("ai_chat_enabled", Boolean(newChat));
+  entity.setDynamicProperty("ai_chat_enabled", Boolean(newChatOn));
 }

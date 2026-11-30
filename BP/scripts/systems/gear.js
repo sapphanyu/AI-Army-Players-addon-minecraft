@@ -1,28 +1,20 @@
-import { EnchantmentTypes, EntityComponentTypes, ItemStack, world } from "@minecraft/server";
-import { ARMOR_SLOTS, WEAPON_PRIORITY } from "../config.js";
+import { EnchantmentType, EntityComponentTypes, ItemStack } from "@minecraft/server";
+import { ARMOR_SLOTS, EQUIP_SLOT_MAP, WEAPON_PRIORITY } from "../config.js";
 import { speak } from "./social.js";
 
-export const EQUIP_SLOT_MAP = {
-  Mainhand: "slot.weapon.mainhand",
-  Offhand: "slot.weapon.offhand",
-  Head: "slot.armor.head",
-  Chest: "slot.armor.chest",
-  Legs: "slot.armor.legs",
-  Feet: "slot.armor.feet"
-};
-
 /**
- * Serialize an ItemStack into a Gear Snapshot (preserves enchantments, durability, and custom name).
+ * Serialize an ItemStack into a JSON-safe Gear Snapshot (ADR-0002).
+ * Preserves typeId, durability damage, custom nameTag, and enchantments.
  */
-export function snapshotFromItem(item) {
+export function serializeItemStack(item) {
   const durComp = item.getComponent("minecraft:durability");
   const enchComp = item.getComponent("minecraft:enchantable");
 
   const enchantments = [];
   if (enchComp) {
     try {
-      for (const ench of enchComp.getEnchantments()) {
-        enchantments.push({ id: ench.type.id, level: ench.level });
+      for (const e of enchComp.getEnchantments()) {
+        enchantments.push({ id: e.type.id, level: e.level });
       }
     } catch { /* ignore */ }
   }
@@ -38,33 +30,28 @@ export function snapshotFromItem(item) {
 }
 
 /**
- * Reconstruct an exact ItemStack from a Gear Snapshot.
+ * Reconstruct an exact ItemStack from a Gear Snapshot (including durability & enchantments).
  */
-export function itemFromSnapshot(snap) {
-  const item = new ItemStack(snap.typeId, snap.amount ?? 1);
-  if (snap.nameTag) {
-    item.nameTag = snap.nameTag;
+export function deserializeItemStack(snapshot) {
+  const stack = new ItemStack(snapshot.typeId, snapshot.amount ?? 1);
+  if (snapshot.nameTag) {
+    stack.nameTag = snapshot.nameTag;
   }
-  const durComp = item.getComponent("minecraft:durability");
-  if (durComp && typeof snap.damage === "number") {
-    durComp.damage = Math.min(durComp.maxDurability - 1, Math.max(0, snap.damage));
+
+  const durComp = stack.getComponent("minecraft:durability");
+  if (durComp && typeof snapshot.damage === "number") {
+    durComp.damage = Math.max(0, Math.min(durComp.maxDurability - 1, snapshot.damage));
   }
-  const enchComp = item.getComponent("minecraft:enchantable");
-  if (enchComp && Array.isArray(snap.enchantments) && snap.enchantments.length > 0) {
-    const toAdd = [];
-    for (const e of snap.enchantments) {
-      const eType = EnchantmentTypes.get(e.id);
-      if (eType) {
-        toAdd.push({ type: eType, level: e.level });
-      }
-    }
-    if (toAdd.length > 0) {
+
+  const enchComp = stack.getComponent("minecraft:enchantable");
+  if (enchComp && Array.isArray(snapshot.enchantments)) {
+    for (const e of snapshot.enchantments) {
       try {
-        enchComp.addEnchantments(toAdd);
-      } catch { /* ignore incompatible */ }
+        enchComp.addEnchantment({ type: new EnchantmentType(e.id), level: e.level });
+      } catch { /* skip incompatible/unknown enchant */ }
     }
   }
-  return item;
+  return stack;
 }
 
 export function getEquippedSnapshot(entity, slotKey) {
@@ -77,157 +64,168 @@ export function getEquippedSnapshot(entity, slotKey) {
   }
 }
 
-function setEquippedSnapshot(entity, slotKey, snap) {
-  if (!snap) {
+export function setEquippedSnapshot(entity, slotKey, snapshot) {
+  const bedrockSlot = EQUIP_SLOT_MAP[slotKey];
+  if (!bedrockSlot) return;
+
+  if (!snapshot) {
+    try {
+      entity.runCommand(`replaceitem entity @s ${bedrockSlot} 0 air`);
+    } catch { /* ignore */ }
     entity.setDynamicProperty(`ai_equip_${slotKey}`, undefined);
-  } else {
-    entity.setDynamicProperty(`ai_equip_${slotKey}`, JSON.stringify(snap));
+    return;
   }
+
+  try {
+    entity.runCommand(`replaceitem entity @s ${bedrockSlot} 0 ${snapshot.typeId}`);
+    entity.setDynamicProperty(`ai_equip_${slotKey}`, JSON.stringify(snapshot));
+  } catch { /* ignore */ }
 }
 
-function scoreGear(snap, priorityList) {
-  const idx = priorityList.indexOf(snap.typeId);
+/**
+ * Score an item for auto-equip / auto-upgrade comparisons.
+ * Higher score = better tier + enchantments.
+ */
+function scoreGear(snapshot, priorityList) {
+  const idx = priorityList.indexOf(snapshot.typeId);
   if (idx === -1) return -1;
   const tierScore = (priorityList.length - idx) * 100;
-  const enchScore = (snap.enchantments ?? []).reduce((acc, e) => acc + e.level * 15, 0);
+  const enchScore = (snapshot.enchantments ?? []).reduce((acc, e) => acc + e.level * 12, 0);
   return tierScore + enchScore;
 }
 
 /**
- * Auto-equip or upgrade gear from the companion's 27-slot inventory using Gear Snapshots.
+ * Auto-equip empty slots OR auto-upgrade if a strictly better item is found in 27-slot inventory.
+ * Swaps old equipped Gear Snapshot safely back into the 27-slot inventory.
  */
-export function autoEquipGear(entity) {
+export function autoEquipAndUpgrade(entity) {
   const invComp = entity.getComponent(EntityComponentTypes.Inventory);
   if (!invComp || !invComp.container) return;
   const container = invComp.container;
 
-  const tryEquipSlot = (slotKey, priorityList) => {
-    const bedrockSlot = EQUIP_SLOT_MAP[slotKey];
-    if (!bedrockSlot) return;
+  const slotConfigs = [
+    ["Mainhand", WEAPON_PRIORITY],
+    ["Head", ARMOR_SLOTS.Head],
+    ["Chest", ARMOR_SLOTS.Chest],
+    ["Legs", ARMOR_SLOTS.Legs],
+    ["Feet", ARMOR_SLOTS.Feet],
+    ["Offhand", ARMOR_SLOTS.Offhand]
+  ];
 
+  for (const [slotKey, priorityList] of slotConfigs) {
     const currentSnap = getEquippedSnapshot(entity, slotKey);
     const currentScore = currentSnap ? scoreGear(currentSnap, priorityList) : -1;
 
-    let bestSlot = -1;
-    let bestScore = currentScore;
+    let bestIdx = -1;
     let bestSnap = undefined;
+    let bestScore = currentScore;
 
     for (let i = 0; i < container.size; i++) {
       const item = container.getItem(i);
-      if (!item) continue;
-      const snap = snapshotFromItem(item);
+      if (!item || !priorityList.includes(item.typeId)) continue;
+      const snap = serializeItemStack(item);
       const sc = scoreGear(snap, priorityList);
       if (sc > bestScore) {
         bestScore = sc;
-        bestSlot = i;
+        bestIdx = i;
         bestSnap = snap;
       }
     }
 
-    if (bestSlot === -1 || !bestSnap) return;
-
-    // Remove chosen item from inventory first, put old gear back if any
-    const chosenItem = container.getItem(bestSlot);
-    if (chosenItem.amount > 1) {
-      chosenItem.amount -= 1;
-      container.setItem(bestSlot, chosenItem);
-    } else {
-      container.setItem(bestSlot, undefined);
-    }
-
-    if (currentSnap) {
-      const oldItem = itemFromSnapshot(currentSnap);
-      const leftover = container.addItem(oldItem);
-      if (leftover) {
-        // Inventory full -> restore chosen item and abort swap
-        container.addItem(itemFromSnapshot(bestSnap));
-        return;
+    if (bestIdx !== -1 && bestSnap) {
+      const item = container.getItem(bestIdx);
+      if (item.amount > 1) {
+        item.amount -= 1;
+        container.setItem(bestIdx, item);
+      } else {
+        container.setItem(bestIdx, undefined);
       }
-    }
 
-    try {
-      entity.runCommand(`replaceitem entity @s ${bedrockSlot} 0 ${bestSnap.typeId}`);
+      // Return previously equipped item (with original enchants/durability!) back to inventory
+      if (currentSnap) {
+        const oldStack = deserializeItemStack(currentSnap);
+        const leftover = container.addItem(oldStack);
+        if (leftover) {
+          entity.dimension.spawnItem(leftover, entity.location);
+        }
+      }
+
       setEquippedSnapshot(entity, slotKey, bestSnap);
-    } catch { /* ignore */ }
-  };
-
-  tryEquipSlot("Mainhand", WEAPON_PRIORITY);
-  tryEquipSlot("Head", ARMOR_SLOTS.Head);
-  tryEquipSlot("Chest", ARMOR_SLOTS.Chest);
-  tryEquipSlot("Legs", ARMOR_SLOTS.Legs);
-  tryEquipSlot("Feet", ARMOR_SLOTS.Feet);
-  tryEquipSlot("Offhand", ARMOR_SLOTS.Offhand);
+    }
+  }
 }
 
 /**
- * Apply real durability loss to an equipped slot in Gear Snapshot (respecting Unbreaking).
+ * Reduce real durability of an equipped Gear Snapshot, respecting Unbreaking enchantment.
+ * Breaks item permanently if durability reaches maxDurability.
  */
-export function damageEquippedDurability(entity, slotKey, amount = 1, isArmor = false) {
+export function damageEquippedSlot(entity, slotKey, amount = 1) {
   const snap = getEquippedSnapshot(entity, slotKey);
-  if (!snap || !snap.maxDurability) return;
+  if (!snap || !snap.maxDurability || snap.maxDurability <= 0) return;
 
-  const unb = (snap.enchantments ?? []).find((e) => e.id === "unbreaking")?.level ?? 0;
+  const unbreaking = (snap.enchantments ?? []).find((e) => e.id === "unbreaking")?.level ?? 0;
+  const isArmor = slotKey === "Head" || slotKey === "Chest" || slotKey === "Legs" || slotKey === "Feet";
+
   let actualDamage = 0;
   for (let i = 0; i < amount; i++) {
-    const chance = isArmor ? 0.6 + 0.4 / (unb + 1) : 1 / (unb + 1);
+    const chance = isArmor ? 0.6 + 0.4 / (unbreaking + 1) : 1 / (unbreaking + 1);
     if (Math.random() <= chance) actualDamage++;
   }
   if (actualDamage === 0) return;
 
   snap.damage += actualDamage;
   if (snap.damage >= snap.maxDurability) {
-    const bedrockSlot = EQUIP_SLOT_MAP[slotKey];
+    setEquippedSnapshot(entity, slotKey, undefined);
     try {
-      if (bedrockSlot) entity.runCommand(`replaceitem entity @s ${bedrockSlot} 0 air`);
       entity.dimension.playSound("random.break", entity.location);
     } catch { /* ignore */ }
-    setEquippedSnapshot(entity, slotKey, undefined);
-    speak(entity, "gearBroken");
+    speak(entity, "gearBroken", true);
   } else {
-    setEquippedSnapshot(entity, slotKey, snap);
+    entity.setDynamicProperty(`ai_equip_${slotKey}`, JSON.stringify(snap));
   }
 }
 
+/**
+ * Return exact reconstructed ItemStack from equipped slot to player inventory.
+ */
+export function unequipSlotToPlayer(entity, slotKey, player) {
+  const snap = getEquippedSnapshot(entity, slotKey);
+  if (!snap) return { ok: false, reason: "empty" };
+
+  const playerInv = player.getComponent(EntityComponentTypes.Inventory)?.container;
+  if (!playerInv) return { ok: false, reason: "no_inv" };
+
+  const stack = deserializeItemStack(snap);
+  const leftover = playerInv.addItem(stack);
+  if (leftover) {
+    return { ok: false, reason: "full" };
+  }
+
+  setEquippedSnapshot(entity, slotKey, undefined);
+  return { ok: true, item: stack, snapshot: snap };
+}
+
+/**
+ * Drop 100% of equipped gear on Permadeath with full Enchantment & Durability restoration.
+ */
+export function dropAllEquippedGear(entity) {
+  for (const slotKey of Object.keys(EQUIP_SLOT_MAP)) {
+    const snap = getEquippedSnapshot(entity, slotKey);
+    if (!snap) continue;
+    try {
+      const stack = deserializeItemStack(snap);
+      entity.dimension.spawnItem(stack, entity.location);
+      setEquippedSnapshot(entity, slotKey, undefined);
+    } catch { /* ignore */ }
+  }
+}
+
+/**
+ * Extra melee damage bonus from Sharpness enchantment on Mainhand Gear Snapshot.
+ */
 export function getSharpnessBonus(entity) {
   const snap = getEquippedSnapshot(entity, "Mainhand");
   if (!snap) return 0;
   const sharp = (snap.enchantments ?? []).find((e) => e.id === "sharpness")?.level ?? 0;
   return sharp > 0 ? 0.5 * sharp + 0.5 : 0;
-}
-
-/**
- * Unequip a single Gear Snapshot back to the owner player.
- */
-export function takeEquippedGearToPlayer(entity, slotKey, player) {
-  const snap = getEquippedSnapshot(entity, slotKey);
-  if (!snap) return { ok: false, reason: "missing" };
-
-  const playerInv = player.getComponent(EntityComponentTypes.Inventory)?.container;
-  if (!playerInv) return { ok: false, reason: "no_inv" };
-
-  const item = itemFromSnapshot(snap);
-  const leftover = playerInv.addItem(item);
-  if (leftover) return { ok: false, reason: "full" };
-
-  const bedrockSlot = EQUIP_SLOT_MAP[slotKey];
-  try {
-    if (bedrockSlot) entity.runCommand(`replaceitem entity @s ${bedrockSlot} 0 air`);
-  } catch { /* ignore */ }
-  setEquippedSnapshot(entity, slotKey, undefined);
-  return { ok: true, item };
-}
-
-/**
- * Drop all equipped Gear Snapshots with exact enchantments & durability on death.
- */
-export function dropAllEquippedGear(entity) {
-  for (const [slotKey, bedrockSlot] of Object.entries(EQUIP_SLOT_MAP)) {
-    const snap = getEquippedSnapshot(entity, slotKey);
-    if (!snap) continue;
-    try {
-      entity.runCommand(`replaceitem entity @s ${bedrockSlot} 0 air`);
-      entity.dimension.spawnItem(itemFromSnapshot(snap), entity.location);
-    } catch { /* ignore */ }
-    setEquippedSnapshot(entity, slotKey, undefined);
-  }
 }

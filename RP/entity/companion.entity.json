@@ -25,7 +25,8 @@
         "holding": "animation.humanoid.holding",
         "attack.rotations": "animation.humanoid.attack.rotations",
         "bob": "animation.humanoid.bob",
-        "swimming": "animation.humanoid.swimming"
+        "swimming": "animation.humanoid.swimming",
+        "bow_and_arrow": "animation.humanoid.bow_and_arrow"
       },
       "scripts": {
         "animate": [
@@ -34,6 +35,7 @@
           "holding",
           "bob",
           { "attack.rotations": "variable.attack_time > 0.0" },
+          { "bow_and_arrow": "query.has_target && query.is_item_name_any('slot.weapon.mainhand', 0, 'minecraft:bow')" },
           { "riding.arms": "query.is_riding" },
           { "riding.legs": "query.is_riding" },
           { "swimming": "query.is_swimming" }

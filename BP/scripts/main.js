@@ -8,18 +8,18 @@ import {
   TICK_INTERVAL
 } from "./config.js";
 import { initSurvivalStats, tickSurvival } from "./systems/survival.js";
-import { damageEquippedDurability, dropAllEquippedGear, getSharpnessBonus } from "./systems/gear.js";
-import { addFriendship, speak } from "./systems/social.js";
-import { countPartyMembers, ensureCompanionId, removeRosterEntry, syncRosterEntry } from "./systems/registry.js";
-import { lockForInteraction, openCompanionMenu } from "./ui/companion_menu.js";
+import { damageEquippedSlot, dropAllEquippedGear, getSharpnessBonus } from "./systems/gear.js";
+import { adjustFriendship, speak } from "./systems/social.js";
+import { countPartySize, ensureCompanionId, removeFromRoster, syncCompanionRoster } from "./systems/registry.js";
+import { openCompanionMenu } from "./ui/companion_menu.js";
 
 function setupRecruitedCompanion(entity, owner) {
   const randomName = DEFAULT_NAMES[Math.floor(Math.random() * DEFAULT_NAMES.length)];
   const randomPers = PERSONALITIES[Math.floor(Math.random() * PERSONALITIES.length)];
   const randomSkin = Math.floor(Math.random() * SKIN_COUNT);
 
-  ensureCompanionId(entity);
   entity.nameTag = entity.nameTag || randomName;
+  ensureCompanionId(entity);
   entity.setDynamicProperty("ai_owner", owner.id);
   entity.setDynamicProperty("ai_personality", randomPers);
   entity.setDynamicProperty("ai_role", "vanguard");
@@ -39,7 +39,7 @@ function setupRecruitedCompanion(entity, owner) {
     tameable.tame(owner);
   }
 
-  syncRosterEntry(entity);
+  syncCompanionRoster(entity);
   speak(entity, "recruit", true);
 }
 
@@ -50,15 +50,15 @@ world.beforeEvents.playerInteractWithEntity.subscribe((ev) => {
 
   const ownerId = target.getDynamicProperty("ai_owner");
 
-  // Wild Companion Recruitment
+  // Wild recruitment with safe food or Emerald
   if (!ownerId) {
     ev.cancel = true;
     system.run(() => {
       if (!itemStack || !RECRUIT_ITEMS.has(itemStack.typeId)) {
-        player.sendMessage("§e[Wild Companion]§r มอบอาหารปลอดภัย (ขนมปัง/เนื้อสุก/ผลไม้) หรือ Emerald เพื่อชวนเข้าทีม!");
+        player.sendMessage("§e[AI พเนจร]§r มอบอาหารปลอดภัย (ขนมปัง/เนื้อสุก/แอปเปิล ฯลฯ) หรือ Emerald เพื่อชวนเข้า Party!");
         return;
       }
-      if (countPartyMembers(player.id) >= MAX_PARTY_SIZE) {
+      if (countPartySize(player.id) >= MAX_PARTY_SIZE) {
         player.sendMessage(`§cปาร์ตี้เต็มแล้ว! (สูงสุด ${MAX_PARTY_SIZE} คน)`);
         return;
       }
@@ -80,13 +80,19 @@ world.beforeEvents.playerInteractWithEntity.subscribe((ev) => {
 
   if (ownerId !== player.id) {
     ev.cancel = true;
-    system.run(() => player.sendMessage("§cCompanion คนนี้มี Owner แล้ว!"));
+    system.run(() => player.sendMessage("§cCompanion คนนี้มีเจ้าของแล้ว!"));
     return;
   }
 
-  // Sneak + Interact -> temporarily lock movement and let native 27-slot inventory open
+  // Sneak + Interact -> brief Interaction Lock (6s) + open native 27-slot inventory
   if (player.isSneaking) {
-    system.run(() => lockForInteraction(target, 10000));
+    system.run(() => {
+      try {
+        target.setDynamicProperty("ai_locked", true);
+        target.setDynamicProperty("ai_lock_until", Date.now() + 6000);
+        target.triggerEvent("ai_army:lock_movement");
+      } catch { /* ignore */ }
+    });
     return;
   }
 
@@ -95,12 +101,12 @@ world.beforeEvents.playerInteractWithEntity.subscribe((ev) => {
   openCompanionMenu(player, target);
 });
 
-// 2. Item Use: Companion Horn (Zero-Cheat summon)
+// 2. Item Use: Companion Horn (Zero-Cheat summon: empty-handed!)
 world.afterEvents.itemUse.subscribe((ev) => {
   const { source: player, itemStack } = ev;
   if (!itemStack || itemStack.typeId !== "ai_army:companion_horn") return;
 
-  if (countPartyMembers(player.id) >= MAX_PARTY_SIZE) {
+  if (countPartySize(player.id) >= MAX_PARTY_SIZE) {
     player.sendMessage(`§cปาร์ตี้เต็มแล้ว! (สูงสุด ${MAX_PARTY_SIZE} คน)`);
     return;
   }
@@ -113,6 +119,7 @@ world.afterEvents.itemUse.subscribe((ev) => {
   const companion = player.dimension.spawnEntity("ai_army:companion", loc);
   setupRecruitedCompanion(companion, player);
 
+  // Consume 1 Companion Horn
   const inv = player.getComponent(EntityComponentTypes.Inventory)?.container;
   if (inv) {
     const held = inv.getItem(player.selectedSlotIndex);
@@ -125,38 +132,44 @@ world.afterEvents.itemUse.subscribe((ev) => {
   }
 });
 
-// 3. Entity Hurt -> Weapon durability + Sharpness bonus, Armor durability, Friendly Fire feedback
+// 3. Combat Hooks: Durability, Sharpness Bonus & Friendly Fire
 world.afterEvents.entityHurt.subscribe((ev) => {
-  const { hurtEntity, damageSource } = ev;
-  const attacker = damageSource?.damagingEntity;
+  const victim = ev.hurtEntity;
+  const attacker = ev.damageSource?.damagingEntity;
 
-  // Companion deals damage
+  // Companion attacking a mob
   if (attacker && attacker.typeId === "ai_army:companion" && attacker.getDynamicProperty("ai_owner")) {
-    damageEquippedDurability(attacker, "Mainhand", 1, false);
-    const bonus = getSharpnessBonus(attacker);
-    if (bonus > 0 && hurtEntity.isValid()) {
+    damageEquippedSlot(attacker, "Mainhand", 1);
+    const sharpBonus = getSharpnessBonus(attacker);
+    if (sharpBonus > 0 && victim && victim.isValid()) {
       try {
-        hurtEntity.applyDamage(bonus);
+        victim.applyDamage(sharpBonus);
       } catch { /* ignore */ }
     }
     if (Math.random() < 0.25) {
-      addFriendship(attacker, 1);
+      adjustFriendship(attacker, 1);
     }
   }
 
-  // Companion takes damage
-  if (hurtEntity.typeId === "ai_army:companion" && hurtEntity.getDynamicProperty("ai_owner")) {
-    for (const armorSlot of ["Head", "Chest", "Legs", "Feet"]) {
-      damageEquippedDurability(hurtEntity, armorSlot, 1, true);
-    }
-    if (attacker && attacker.typeId === "minecraft:player" && attacker.id === hurtEntity.getDynamicProperty("ai_owner")) {
-      addFriendship(hurtEntity, -5);
-      speak(hurtEntity, "hurtByOwner", true);
+  // Companion taking damage
+  if (victim && victim.typeId === "ai_army:companion" && victim.getDynamicProperty("ai_owner")) {
+    const ownerId = victim.getDynamicProperty("ai_owner");
+    if (attacker && attacker.id === ownerId) {
+      adjustFriendship(victim, -5);
+      speak(victim, "ownerHit", true);
+    } else {
+      const cause = ev.damageSource?.cause;
+      if (cause !== "starve" && cause !== "drowning" && cause !== "fall") {
+        damageEquippedSlot(victim, "Head", 1);
+        damageEquippedSlot(victim, "Chest", 1);
+        damageEquippedSlot(victim, "Legs", 1);
+        damageEquippedSlot(victim, "Feet", 1);
+      }
     }
   }
 });
 
-// 4. Permadeath -> Drop 100% reconstructed Gear Snapshots & remove from Party Roster
+// 4. Permadeath: Drop 100% reconstructed Gear Snapshots & remove from Roster
 world.afterEvents.entityDie.subscribe((ev) => {
   const dead = ev.deadEntity;
   if (dead.typeId !== "ai_army:companion") return;
@@ -165,30 +178,35 @@ world.afterEvents.entityDie.subscribe((ev) => {
 
   const ownerId = dead.getDynamicProperty("ai_owner");
   const aiId = dead.getDynamicProperty("ai_id");
-  removeRosterEntry(ownerId, aiId);
-
-  if (!ownerId) return;
-  const owner = world.getAllPlayers().find((p) => p.id === ownerId);
-  if (owner) {
-    const lang = dead.getDynamicProperty("ai_lang") ?? "th";
-    owner.sendMessage(
-      lang === "th"
-        ? `§c[${dead.nameTag || "AI"}] เสียชีวิตถาวรแล้ว! (ดรอปของทั้งหมดในตัวลงพื้น)`
-        : `§c[${dead.nameTag || "AI"}] has died permanently! (All items dropped)`
-    );
+  if (ownerId) {
+    removeFromRoster(ownerId, aiId);
+    const owner = world.getAllPlayers().find((p) => p.id === ownerId);
+    if (owner) {
+      const lang = dead.getDynamicProperty("ai_lang") ?? "th";
+      owner.sendMessage(
+        lang === "th"
+          ? `§c[${dead.nameTag || "AI"}] เสียชีวิตแล้ว! (ของและอุปกรณ์ทั้งหมดตกอยู่ที่จุดตาย)`
+          : `§c[${dead.nameTag || "AI"}] has died! (All inventory and equipped gear dropped.)`
+      );
+    }
   }
 });
 
 // 5. Main 10-tick (0.5s) Simulation Loop
+let tickCounter = 0;
 system.runInterval(() => {
+  tickCounter++;
+  const shouldSyncRoster = tickCounter % 4 === 0; // every 2 seconds
+
   for (const dimId of ["overworld", "nether", "the_end"]) {
     try {
       const entities = world.getDimension(dimId).getEntities({ type: "ai_army:companion" });
       for (const entity of entities) {
         if (!entity.getDynamicProperty("ai_owner")) continue;
         tickSurvival(entity);
-        syncRosterEntry(entity);
-
+        if (shouldSyncRoster) {
+          syncCompanionRoster(entity);
+        }
         if (Math.random() < 0.008) {
           speak(entity, "idle");
         }

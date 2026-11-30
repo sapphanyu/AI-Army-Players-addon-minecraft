@@ -1,5 +1,5 @@
 export const MAX_PARTY_SIZE = 10;
-export const TICK_INTERVAL = 10; // 0.5 seconds (10 ticks) - matches Java fast regen cadence
+export const TICK_INTERVAL = 10; // 0.5 seconds (10 ticks) — matches Java 1.9+ fast regen
 
 export const PERSONALITIES = ["brave", "cheerful", "calm"];
 export const ROLES = ["vanguard", "archer", "miner", "farmer"];
@@ -9,7 +9,7 @@ export const DEFAULT_NAMES = [
   "Aria", "Kai", "Luna", "Leo", "Mina", "Sora", "Zane", "Nora", "Ren", "Yuna"
 ];
 
-// Safe food table ONLY (zero raw meat, zero toxic/rotten foods): { hunger, saturation }
+// Safe food table ONLY (no raw meat, no poisonous or rotten foods)
 export const FOOD_STATS = {
   "minecraft:golden_carrot": { hunger: 6, saturation: 14.4 },
   "minecraft:cooked_beef": { hunger: 8, saturation: 12.8 },
@@ -39,8 +39,12 @@ export const FOOD_STATS = {
   "minecraft:glow_berries": { hunger: 2, saturation: 0.4 }
 };
 
-export const RECRUIT_ITEMS = new Set(["minecraft:emerald", ...Object.keys(FOOD_STATS)]);
+export const RECRUIT_ITEMS = new Set([
+  "minecraft:emerald",
+  ...Object.keys(FOOD_STATS)
+]);
 
+// Priority lists (index 0 = highest tier)
 export const WEAPON_PRIORITY = [
   "minecraft:netherite_sword",
   "minecraft:diamond_sword",
@@ -73,7 +77,18 @@ export const ARMOR_SLOTS = {
     "minecraft:netherite_boots", "minecraft:diamond_boots", "minecraft:iron_boots",
     "minecraft:chainmail_boots", "minecraft:golden_boots", "minecraft:leather_boots"
   ],
-  Offhand: ["minecraft:totem_of_undying", "minecraft:shield"]
+  Offhand: [
+    "minecraft:totem_of_undying", "minecraft:shield"
+  ]
+};
+
+export const EQUIP_SLOT_MAP = {
+  Mainhand: "slot.weapon.mainhand",
+  Offhand: "slot.weapon.offhand",
+  Head: "slot.armor.head",
+  Chest: "slot.armor.chest",
+  Legs: "slot.armor.legs",
+  Feet: "slot.armor.feet"
 };
 
 export const LABELS = {
